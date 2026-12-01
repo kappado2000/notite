@@ -162,3 +162,11 @@ form.edit textarea { padding: 7px 9px; border: 1px solid var(--border); border-r
 
 .section { padding: 8px 12px 6px; font-size: 12px; font-weight: 700; color: var(--muted); border-top: 1px solid var(--border); background: var(--bg); text-transform: uppercase; letter-spacing: .3px; }
 .section:first-child { border-top: 0; }
+
+#extras { margin-top: 8px; }
+.xsec { margin-top: 8px; padding: 6px 0 0; }
+.xsec summary { padding: 0 10px 6px; }
+.xsec .it { border-top: 1px solid var(--border); }
+.xsec .it button { font-size: 14px; }
+
+#list:empty { display: none; }

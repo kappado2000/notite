@@ -41,6 +41,35 @@ async function lockAfterMs() {
 }
 const CLIPBOARD_CLEAR_MS = 30 * 1000;
 const LOGIN_TYPES = new Set(['login', 'subscription']);
+/// Ce decriptează extensia: conturile (completare) + cardurile, conturile
+/// bancare și Wi-Fi (copiere; cardurile și la plăți). Actele și notele
+/// securizate rămân doar în aplicație.
+const VAULT_TYPES = new Set([...LOGIN_TYPES, 'card', 'bank', 'wifi']);
+/// Versiunea copiei din memorie: alta = recitire completă (ex. după ce au
+/// intrat cardurile în extensie).
+const ITEMS_VER = 2;
+
+/// Procesatorii de plăți care primesc cardul în ferestre încorporate
+/// (Stripe, Adyen…): acolo extensia completează DOAR carduri.
+const PAYMENT_HOSTS = [
+  'stripe.com', 'stripecdn.com', 'adyen.com', 'adyenpayments.com',
+  'braintreegateway.com', 'braintree-api.com', 'checkout.com',
+  'payu.ro', 'payu.com', 'secure.payu.ro', 'netopia-payments.com',
+  'mobilpay.ro', 'euplatesc.ro', 'paypal.com', 'paypalobjects.com',
+  'worldpay.com', 'globalpay.com', 'mollie.com', 'klarna.com',
+  'squareup.com', 'paddle.com', 'recurly.com', 'chargebee.com',
+  'bt.ro', 'libra.ro', 'ing.ro', 'raiffeisen.ro', 'twispay.com',
+  'gpwebpay.com', 'payten.com', 'revolut.com',
+];
+function isPaymentHost(url) {
+  let h = '';
+  try {
+    h = new URL(url).hostname;
+  } catch {
+    return false;
+  }
+  return PAYMENT_HOSTS.some((p) => h === p || h.endsWith(`.${p}`));
+}
 
 chrome.storage.session.setAccessLevel?.({
   accessLevel: 'TRUSTED_CONTEXTS',
@@ -189,7 +218,7 @@ async function openDoc(key, d) {
   if (d.data.deleted || !d.data.enc) return null;
   try {
     const m = await decryptMap(key, d.data.enc, `secrets/${d.id}`);
-    return LOGIN_TYPES.has(m.type) ? m : null;
+    return VAULT_TYPES.has(m.type) ? m : null;
   } catch {
     return null; // document stricat sau al altei chei
   }
@@ -207,6 +236,7 @@ async function loadItems(key, session) {
   await S.set({
     items,
     itemsAt: Date.now(),
+    itemsVer: ITEMS_VER,
     seenChanges: changes,
     checkedAt: Date.now(),
   });
@@ -271,9 +301,16 @@ async function logout() {
 
 /// Conturile active: cele din coș (șterse, recuperabile 30 de zile în
 /// aplicație) nu se completează și nu apar nicăieri în extensie.
+/// Conturile (cu parolă) — completare, salvare, starea parolelor.
 async function items(opts) {
   const all = await allItems(opts);
-  return all && all.filter((i) => !i.deletedAt);
+  return all && all.filter((i) => !i.deletedAt && LOGIN_TYPES.has(i.type));
+}
+
+/// Cardurile, conturile bancare și Wi-Fi (copiere; cardurile și la plăți).
+async function extras(opts) {
+  const all = await allItems(opts);
+  return all && all.filter((i) => !i.deletedAt && !LOGIN_TYPES.has(i.type));
 }
 
 async function allItems({ fresh = false } = {}) {
@@ -286,13 +323,16 @@ async function allItems({ fresh = false } = {}) {
     seenChanges = null,
     checkedAt = 0,
     itemsAt = 0,
-  } = await getS('items', 'seenChanges', 'checkedAt', 'itemsAt');
-  if (!fresh && Date.now() - checkedAt < 60 * 1000) return items;
+    itemsVer = 1,
+  } = await getS('items', 'seenChanges', 'checkedAt', 'itemsAt', 'itemsVer');
+  const stale = itemsVer !== ITEMS_VER;
+  if (!fresh && !stale && Date.now() - checkedAt < 60 * 1000) return items;
   try {
     const session = await authSession();
     // recitire completă la 6 ore (schimbări din versiuni vechi ale
-    // aplicației, care nu completează jurnalul)
-    if (!seenChanges || Date.now() - itemsAt > 6 * 60 * 60 * 1000) {
+    // aplicației, care nu completează jurnalul) și după o versiune nouă
+    // a extensiei care citește și alte tipuri
+    if (stale || !seenChanges || Date.now() - itemsAt > 6 * 60 * 60 * 1000) {
       return await loadItems(key, session);
     }
     const now = await fb.getChanges(session);
@@ -645,6 +685,72 @@ function frameOk(sender, tabUrl) {
   // același cont pe domenii înrudite: formularul Apple (idmsa.apple.com)
   // încastrat în icloud.com
   return !!a && (a === baseDomain(tabUrl) || accountSite(url) === accountSite(tabUrl));
+}
+
+/// Cadrul poate primi carduri: ca la parole, plus cadrele procesatorilor
+/// de plăți cunoscuți (prin HTTPS); pagina principală trebuie să fie HTTPS.
+function cardFrameOk(sender, tabUrl) {
+  if (!pageAllowed(tabUrl) || !/^https:/.test(tabUrl)) return false;
+  if (frameOk(sender, tabUrl)) return true;
+  const url = sender.url || '';
+  return /^https:/.test(url) && isPaymentHost(url);
+}
+
+function cardDigits(i) {
+  return String(i.cardNumber || '').replace(/\D/g, '');
+}
+
+function cardBrand(d) {
+  if (/^4/.test(d)) return 'Visa';
+  if (/^(5[1-5]|2(2[2-9][1-9]|[3-6]\d\d|7[01]\d|720))/.test(d)) return 'Mastercard';
+  if (/^3[47]/.test(d)) return 'Amex';
+  if (/^(50|5[6-9]|6[0-9])/.test(d)) return 'Maestro';
+  return 'Card';
+}
+
+/// „08/29”, „8/2029”, „08-29” → { month: '08', year: '2029' }.
+function parseExpiry(s) {
+  const m = String(s || '').match(/(\d{1,2})\s*[/.\-\s]\s*(\d{2,4})/);
+  if (!m) return { month: '', year: '' };
+  const month = m[1].padStart(2, '0');
+  const year = m[2].length === 2 ? `20${m[2]}` : m[2];
+  return { month, year };
+}
+
+/// Ce vede fereastra extensiei / meniul de plată (fără numere întregi).
+function publicExtra(i) {
+  const base = { id: i.id, type: i.type, title: i.title || '' };
+  if (i.type === 'card') {
+    const d = cardDigits(i);
+    return {
+      ...base,
+      title: base.title || cardBrand(d),
+      brand: cardBrand(d),
+      last4: d.slice(-4),
+      holder: i.cardHolder || '',
+      expiry: i.cardExpiry || '',
+      hasCvv: !!i.cardCvv,
+      hasPin: !!i.cardPin,
+    };
+  }
+  if (i.type === 'bank') {
+    const iban = String(i.iban || '').replace(/\s/g, '');
+    return {
+      ...base,
+      title: base.title || i.bankName || 'Cont bancar',
+      bankName: i.bankName || '',
+      holder: i.holder || '',
+      ibanShort: iban ? `${iban.slice(0, 4)} •••• ${iban.slice(-4)}` : '',
+      hasSwift: !!i.swift,
+    };
+  }
+  return {
+    ...base,
+    title: base.title || i.username || 'Wi-Fi',
+    ssid: i.username || '',
+    security: i.wifiSecurity || '',
+    hasPassword: !!i.password,
+  };
 }
 
 function pageAllowed(url) {
@@ -1013,6 +1119,95 @@ async function handle(msg, sender) {
         updatedAt: now,
       });
       await touch();
+      return { ok: true };
+    }
+    case 'extras': {
+      // cardurile, conturile bancare și Wi-Fi pentru fereastra extensiei
+      // (fără numere întregi: doar ce se vede în listă)
+      if (!fromExtension(sender)) return null;
+      const all = await extras({ fresh: !!msg.fresh });
+      if (!all) return null;
+      await touch();
+      const order = { card: 0, bank: 1, wifi: 2 };
+      return all
+        .map(publicExtra)
+        .sort(
+          (a, b) =>
+            (order[a.type] ?? 9) - (order[b.type] ?? 9) ||
+            a.title.localeCompare(b.title, 'ro'),
+        );
+    }
+    case 'revealExtra': {
+      // un câmp de card / IBAN / Wi-Fi, la copiere sau „Arată”
+      if (!fromExtension(sender)) return null;
+      const all = await extras();
+      const i = all?.find((x) => x.id === msg.id);
+      if (!i) return null;
+      const fields = {
+        card: {
+          number: [i.cardNumber, true],
+          holder: [i.cardHolder, false],
+          expiry: [i.cardExpiry, false],
+          cvv: [i.cardCvv, true],
+          pin: [i.cardPin, true],
+        },
+        bank: {
+          iban: [i.iban, false],
+          holder: [i.holder, false],
+          swift: [i.swift, false],
+        },
+        wifi: { ssid: [i.username, false], password: [i.password, true] },
+      }[i.type];
+      const f = fields?.[msg.field];
+      if (!f) return null;
+      await touch();
+      if (f[1] && msg.copy) await scheduleClipboardClear();
+      return f[0] || '';
+    }
+    case 'pageCards': {
+      // cardurile pentru o pagină de plată: doar emblema, ultimele 4 cifre,
+      // titularul și expirarea (fără număr); pagina principală, un cadru al
+      // aceluiași site sau al unui procesator de plăți cunoscut, prin HTTPS
+      if (!cardFrameOk(sender, tabUrl)) return null;
+      const st = await status();
+      if (!st.unlocked) return { locked: true, loggedIn: st.loggedIn, items: [] };
+      const all = (await extras()) ?? [];
+      return {
+        locked: false,
+        items: all.filter((i) => i.type === 'card' && cardDigits(i)).map(publicExtra),
+      };
+    }
+    case 'fillCard': {
+      // cardul ales (clic real pe pagină): numărul, titularul și expirarea
+      // merg la cadrele paginii care au căsuțele cardului (Stripe pune
+      // fiecare căsuță în alt cadru); CVV-ul NU se completează — îl arătăm
+      // în pagina principală, ca să-l scrii tu
+      if (tabId == null || !cardFrameOk(sender, tabUrl)) return null;
+      const all = (await extras()) ?? [];
+      const i = all.find((x) => x.id === msg.id && x.type === 'card');
+      if (!i) return null;
+      await touch();
+      const exp = parseExpiry(i.cardExpiry);
+      await chrome.tabs
+        .sendMessage(tabId, {
+          type: 'doCardFill',
+          number: cardDigits(i),
+          holder: i.cardHolder || '',
+          month: exp.month,
+          year: exp.year,
+        })
+        .catch(() => {});
+      await chrome.tabs
+        .sendMessage(
+          tabId,
+          {
+            type: 'cardFilled',
+            label: `${cardBrand(cardDigits(i))} •••• ${cardDigits(i).slice(-4)}`,
+            cvv: i.cardCvv || '',
+          },
+          { frameId: 0 },
+        )
+        .catch(() => {});
       return { ok: true };
     }
     case 'reveal': {

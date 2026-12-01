@@ -8,6 +8,20 @@
   // formularul Apple de pe idmsa.apple.com); reclamele și paginile străine
   // sunt ignorate (extensia verifică oricum din nou).
   const isTop = window.top === window;
+  // Cadrul unui procesator de plăți (Stripe, Adyen…) încastrat în magazin:
+  // acolo extensia face DOAR carduri (nici parole, nici salvări).
+  const PAY = [
+    'stripe.com', 'stripecdn.com', 'adyen.com', 'adyenpayments.com',
+    'braintreegateway.com', 'braintree-api.com', 'checkout.com',
+    'payu.ro', 'payu.com', 'netopia-payments.com', 'mobilpay.ro',
+    'euplatesc.ro', 'paypal.com', 'paypalobjects.com', 'worldpay.com',
+    'globalpay.com', 'mollie.com', 'klarna.com', 'squareup.com',
+    'paddle.com', 'recurly.com', 'chargebee.com', 'bt.ro', 'libra.ro',
+    'ing.ro', 'raiffeisen.ro', 'twispay.com', 'gpwebpay.com', 'payten.com',
+    'revolut.com',
+  ];
+  const payHost = (h) => PAY.some((p) => h === p || h.endsWith(`.${p}`));
+  let cardOnly = false;
   if (!isTop) {
     // același cont pe domenii înrudite (formularul Apple din icloud.com)
     const ALIAS = { 'icloud.com': 'apple.com', 'me.com': 'apple.com', 'appleid.com': 'apple.com' };
@@ -23,7 +37,11 @@
     } catch {
       return;
     }
-    if (location.protocol !== 'https:' || site(topHost) !== site(location.hostname)) return;
+    if (location.protocol !== 'https:') return;
+    if (site(topHost) !== site(location.hostname)) {
+      if (!payHost(location.hostname)) return;
+      cardOnly = true;
+    }
   }
   window.__notiteExt = true;
 
@@ -267,6 +285,7 @@
       :host(.dark) .item.foot { border-top-color: #3a4237; }
       :host(.dark) .item.foot:hover, :host(.dark) .item.foot:focus { background: #2b3a31; }
       .fav.srch { background: transparent; font-size: 15px; }
+      .fav.card { background: transparent; font-size: 18px; }
       :host(.dark) .fav.srch { background: transparent; }
       .fav { flex: none; width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center;
         justify-content: center; overflow: hidden; background: #E7F2EC; color: #3F8F6B; font-weight: 700; font-size: 12px; }
@@ -580,6 +599,13 @@ const HEALTH_TIP = {
       hideMenu();
       return;
     }
+    if (it.dataset.card) {
+      // numărul, titularul și expirarea vin de la extensie în toate
+      // cadrele paginii cu căsuțe de card; CVV-ul îl arată pagina principală
+      await send({ type: 'fillCard', id: it.dataset.card });
+      hideMenu();
+      return;
+    }
     if (it.dataset.gen) {
       const pws = passwordFields(menuFor?.form ?? document);
       // schimbare de parolă: doar câmpurile „nouă” / „confirmă”, nu cea actuală
@@ -622,7 +648,7 @@ const HEALTH_TIP = {
 
   const autoTried = new WeakSet();
   let autoBusy = false;
-  let autoUntil = Date.now() + 3 * 60 * 1000;
+  let autoUntil = cardOnly ? 0 : Date.now() + 3 * 60 * 1000;
 
   const usable = (el) =>
     el instanceof HTMLInputElement && visible(el) && !el.disabled && !el.readOnly && !el.value;
@@ -707,8 +733,115 @@ const HEALTH_TIP = {
     } catch {}
   }
 
+  // ------------------------------------------------ carduri la plată
+
+  /// Ce căsuță de card e: număr, titular, expirare (împreună sau lună / an)
+  /// sau CVV (pe acesta nu-l completăm: îl scrii tu).
+  function ccKind(el) {
+    if (!(el instanceof HTMLInputElement || el instanceof HTMLSelectElement)) return '';
+    const ac = (el.autocomplete || '').toLowerCase();
+    if (ac.includes('cc-number')) return 'number';
+    if (ac.includes('cc-name')) return 'name';
+    if (ac.includes('cc-exp-month')) return 'month';
+    if (ac.includes('cc-exp-year')) return 'year';
+    if (ac.includes('cc-exp')) return 'exp';
+    if (ac.includes('cc-csc')) return 'csc';
+    const h = hints(el);
+    if (/cvv|cvc|csc|security.?code|cod.?(de.?)?securitate|card.?code/.test(h)) return 'csc';
+    if (/card.?num|cardnumber|cc.?num|num[aă]r(ul)?.?(de.?)?card|nr\.?.?card|credit.?card|\bpan\b/.test(h)) return 'number';
+    if (/card.?holder|name.?on.?card|cardholder|titular|nume.?(de.?pe|pe).?card|holder.?name/.test(h)) return 'name';
+    if (/exp.*month|month.*exp|luna.?expir|exp.?mm\b/.test(h)) return 'month';
+    if (/exp.*year|year.*exp|anul.?expir|exp.?yy/.test(h)) return 'year';
+    if (/expir|exp.?date|valabil|mm\s*\/\s*(yy|aa)|ll\s*\/\s*aa/.test(h)) return 'exp';
+    return '';
+  }
+
+  async function showCardMenu(field) {
+    const r = await send({ type: 'pageCards' });
+    if (!r) return;
+    if (r.locked) {
+      if (r.loggedIn === false) return;
+      menu.innerHTML = `<div class="head">💳 Notițe · carduri</div><div class="note">🔒 Notițe e blocat. Deschide iconița extensiei ca să-l deblochezi.</div>`;
+    } else {
+      if (!r.items.length) return hideMenu();
+      menu.innerHTML =
+        '<div class="head">💳 Notițe · carduri</div>' +
+        r.items
+          .map(
+            (c) =>
+              `<div class="item acc" tabindex="0" data-card="${esc(c.id)}"><span class="fav card">💳</span><span class="txt"><span class="t">${esc(c.brand)} •••• ${esc(c.last4)}</span><span class="s">${esc([c.title !== c.brand ? c.title : '', c.holder, c.expiry ? `exp. ${c.expiry}` : ''].filter(Boolean).join(' · '))}</span></span></div>`,
+          )
+          .join('');
+    }
+    place(field);
+    menu.hidden = false;
+    menuFor = field;
+  }
+
+  /// Opțiunea dintr-o listă derulantă care se potrivește (ex. „08”, „8”,
+  /// „2029”, „29”), sau căsuța completată direct.
+  function setChoice(el, wanted) {
+    if (el instanceof HTMLSelectElement) {
+      const opt = [...el.options].find((o) =>
+        wanted.some((w) => o.value.trim() === w || o.textContent.trim() === w),
+      );
+      if (!opt) return;
+      el.value = opt.value;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      return;
+    }
+    setValue(el, wanted[0]);
+  }
+
+  /// Cât completăm cardul, atingerea căsuțelor nu redeschide meniul.
+  let fillingCard = false;
+
+  /// Completează căsuțele cardului din acest document (fără CVV), apoi
+  /// pune cursorul în căsuța CVV, ca să-l scrii tu.
+  function fillCardFields(d) {
+    fillingCard = true;
+    try {
+      fillCardInner(d);
+    } finally {
+      hideMenu();
+      const csc = [...document.querySelectorAll('input')].find(
+        (el) => ccKind(el) === 'csc' && visible(el) && !el.disabled,
+      );
+      csc?.focus();
+      setTimeout(() => (fillingCard = false), 300);
+    }
+  }
+
+  function fillCardInner(d) {
+    const yy = d.year.slice(-2);
+    const mm = d.month;
+    for (const el of document.querySelectorAll('input,select')) {
+      if (el.disabled || el.readOnly || !visible(el)) continue;
+      const k = ccKind(el);
+      if (k === 'number') setValue(el, d.number);
+      else if (k === 'name' && d.holder) setValue(el, d.holder);
+      else if (k === 'month') setChoice(el, [mm, String(Number(mm))]);
+      else if (k === 'year') setChoice(el, [d.year, yy]);
+      else if (k === 'exp' && mm) {
+        const h = hints(el);
+        const long = /yyyy|aaaa/.test(h) || el.maxLength >= 7;
+        const sep = el.maxLength === 4 ? '' : '/';
+        setValue(el, `${mm}${sep}${long ? d.year : yy}`);
+      }
+    }
+  }
+
   function maybeShow(el) {
     if (!(el instanceof HTMLInputElement)) return;
+    // căsuțele cardului (fără CVV): meniul cu cardurile salvate
+    const ck = ccKind(el);
+    if (ck && fillingCard) return;
+    if (ck && ck !== 'csc') {
+      showCardMenu(el);
+      return;
+    }
+    if (cardOnly) return;
     if (isOtpField(el)) {
       autoOtp(el).then((done) => {
         if (!done) showOtpMenu(el);
@@ -743,6 +876,7 @@ const HEALTH_TIP = {
   // ----------------------------------------------- prinderea parolei
 
   function capture(scope) {
+    if (cardOnly) return; // cadrul procesatorului de plăți: doar carduri
     const pws = passwordFields(scope ?? document).filter((p) => p.value);
     if (!pws.length) {
       // pas intermediar: doar utilizatorul (ex. Google)
@@ -813,6 +947,9 @@ const HEALTH_TIP = {
     } else if (info.result === 'generatedKept') {
       html = `🔑 Parola generată e ținută minte în Notițe (${info.count > 1 ? `la cele ${info.count} conturi` : 'la contul'} <b>${esc(info.site)}</b>). După ce o salvezi pe site, confirm-o din iconița Notițe („Folosește-o”) sau din aplicație.
         <div class="row"><button class="pri" data-a="ok">OK</button></div>`;
+    } else if (info.result === 'cardFilled') {
+      html = `💳 Am completat cardul <b>${esc(info.label)}</b>.${info.cvv ? `<div style="margin-top:8px">CVV: <b class="cvv" style="font-size:18px;letter-spacing:2px">${esc(info.cvv)}</b> — scrie-l tu în căsuța CVV.</div>` : ' Scrie tu CVV-ul.'}
+        <div class="row">${info.cvv ? `<button class="sec" data-a="cvv" data-v="${esc(info.cvv)}">Copiază CVV</button>` : ''}<button class="pri" data-a="ok">OK</button></div>`;
     } else if (info.result === 'otpFilled') {
       html = `${AUTH_SVG} Codul 2FA din Notițe${who} a fost completat. Apasă tu butonul de confirmare de pe site.
         <div class="row"><button class="pri" data-a="ok">OK</button></div>`;
@@ -824,12 +961,23 @@ const HEALTH_TIP = {
     attach();
     toastEl.hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => (toastEl.hidden = true), 12000);
+    toastTimer = setTimeout(
+      () => (toastEl.hidden = true),
+      info.result === 'cardFilled' ? 60000 : 12000,
+    );
   }
 
   toastEl.addEventListener('click', async (e) => {
     const a = e.target.closest('button')?.dataset.a;
     if (!a) return;
+    if (a === 'cvv') {
+      if (!e.isTrusted) return;
+      await navigator.clipboard.writeText(e.target.closest('button').dataset.v).catch(() => {});
+      e.target.closest('button').textContent = 'Copiat ✓';
+      // golit din clipboard după 30 de secunde
+      setTimeout(() => navigator.clipboard.writeText('').catch(() => {}), 30000);
+      return;
+    }
     if (a === 'undo') {
       await send({ type: 'undo' });
       toastEl.innerHTML = 'Am anulat salvarea.';
@@ -844,9 +992,13 @@ const HEALTH_TIP = {
   });
 
   chrome.runtime.onMessage.addListener((msg) => {
-    if (msg?.type === 'doFill') {
+    if (msg?.type === 'doFill' && !cardOnly) {
       fill(msg.username, msg.password);
       armAutoOtp();
+    }
+    if (msg?.type === 'doCardFill') fillCardFields(msg);
+    if (msg?.type === 'cardFilled' && isTop) {
+      showToast({ result: 'cardFilled', label: msg.label, cvv: msg.cvv });
     }
   });
 

@@ -25,6 +25,116 @@ function say(text, err = false) {
   msgTimer = setTimeout(() => (m.hidden = true), err ? 6000 : 2500);
 }
 
+// ------------------------------------- carduri, conturi bancare, Wi-Fi
+
+let extrasList = [];
+
+async function loadExtras(fresh = false) {
+  extrasList = (await send({ type: 'extras', fresh }).catch(() => null)) ?? [];
+  renderExtras();
+}
+
+const EXTRA_SECTIONS = [
+  ['card', '💳 Carduri'],
+  ['bank', '🏦 Conturi bancare'],
+  ['wifi', '📶 Wi-Fi'],
+];
+const openSections = new Set();
+
+/// Secțiunile cu carduri / IBAN / Wi-Fi, filtrate de căutare; la căutare
+/// se deschid singure cele cu rezultate.
+function renderExtras() {
+  const box = $('extras');
+  if (!box) return;
+  const q = $('q').value.trim().toLowerCase();
+  const text = (e) =>
+    [e.title, e.brand, e.last4, e.holder, e.bankName, e.ibanShort, e.ssid]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+  const parts = [];
+  for (const [type, label] of EXTRA_SECTIONS) {
+    const items = extrasList.filter(
+      (e) => e.type === type && (!q || text(e).includes(q)),
+    );
+    if (!items.length) continue;
+    const d = document.createElement('details');
+    d.className = 'xsec';
+    d.open = !!q || openSections.has(type);
+    d.addEventListener('toggle', () =>
+      d.open ? openSections.add(type) : openSections.delete(type),
+    );
+    const s = document.createElement('summary');
+    s.textContent = `${label} (${items.length})`;
+    d.append(s, ...items.map(extraRow));
+    parts.push(d);
+  }
+  box.replaceChildren(...parts);
+}
+
+function extraRow(e) {
+  const row = document.createElement('div');
+  row.className = 'it';
+  const txt = document.createElement('div');
+  txt.className = 'txt';
+  const t = document.createElement('div');
+  t.className = 't';
+  t.textContent = e.title;
+  const s = document.createElement('div');
+  s.className = 's';
+  const sub =
+    e.type === 'card'
+      ? [`${e.brand} •••• ${e.last4}`, e.expiry && `exp. ${e.expiry}`, e.holder]
+      : e.type === 'bank'
+        ? [e.ibanShort, e.bankName, e.holder]
+        : [e.ssid, e.security === 'nopass' ? 'fără parolă' : e.security];
+  s.textContent = sub.filter(Boolean).join(' · ');
+  txt.append(t, s);
+  row.append(txt);
+  // câmpul arătat 10 secunde în locul rândului de jos
+  const flash = (v) => {
+    clearTimeout(s.hideTimer);
+    s.textContent = v;
+    s.classList.add('pw');
+    s.hideTimer = setTimeout(() => {
+      s.textContent = sub.filter(Boolean).join(' · ');
+      s.classList.remove('pw');
+    }, 10000);
+  };
+  const btn = (label, title, field, { show = false } = {}) => {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.title = title;
+    b.addEventListener('click', async () => {
+      const v = await send({ type: 'revealExtra', id: e.id, field, copy: !show }).catch(() => null);
+      if (v == null || v === '') return say('Câmpul e gol.', true);
+      if (show) return flash(v);
+      await navigator.clipboard.writeText(v).catch(() => {});
+      say(`${title.replace(/^Copiază /, '')} copiat.`);
+    });
+    row.append(b);
+  };
+  if (e.type === 'card') {
+    btn('💳', 'Copiază numărul cardului', 'number');
+    btn('👁', 'Arată numărul 10 secunde', 'number', { show: true });
+    if (e.holder) btn('👤', 'Copiază titularul', 'holder');
+    if (e.expiry) btn('📅', 'Copiază expirarea', 'expiry');
+    if (e.hasCvv) btn('CVV', 'Arată CVV-ul 10 secunde', 'cvv', { show: true });
+    if (e.hasPin) btn('PIN', 'Arată PIN-ul 10 secunde', 'pin', { show: true });
+  } else if (e.type === 'bank') {
+    btn('🏦', 'Copiază IBAN-ul', 'iban');
+    if (e.holder) btn('👤', 'Copiază titularul', 'holder');
+    if (e.hasSwift) btn('SWIFT', 'Copiază SWIFT', 'swift');
+  } else {
+    if (e.ssid) btn('📶', 'Copiază numele rețelei', 'ssid');
+    if (e.hasPassword) {
+      btn('🔑', 'Copiază parola Wi-Fi', 'password');
+      btn('👁', 'Arată parola 10 secunde', 'password', { show: true });
+    }
+  }
+  return row;
+}
+
 function show(view) {
   for (const v of ['vLogin', 'vLocked', 'vMain']) $(v).hidden = v !== view;
   $('lockBtn').hidden = view !== 'vMain';
@@ -110,6 +220,7 @@ chrome.storage.local
 function render() {
   editing = false;
   renderFilters();
+  renderExtras();
   const q = $('q').value.trim().toLowerCase();
   const list = $('list');
   // „https://”, „www.” nu contează la căutare (altfel „tp” = orice site);
@@ -138,7 +249,11 @@ function render() {
     : [];
   if (q) shown.sort((a, b) => rank(a) - rank(b) || a.title.localeCompare(b.title, 'ro'));
   if (!shown.length && !byMail.length) {
-    list.innerHTML = `<div class="empty">${all.length ? 'Niciun rezultat' : 'Nicio parolă salvată încă.'}</div>`;
+    // căutarea a găsit doar carduri / IBAN / Wi-Fi: lista conturilor dispare
+    const extraHit = q && $('extras').childElementCount > 0;
+    list.innerHTML = extraHit
+      ? ''
+      : `<div class="empty">${all.length ? 'Niciun rezultat' : 'Nicio parolă salvată încă.'}</div>`;
     return;
   }
   const rows = groupRows(shown, !!q, q ? rank : null);
@@ -672,6 +787,7 @@ async function renderPending() {
 async function load(fresh = false) {
   all = (await send({ type: 'list', url: await activeUrl(), fresh })) ?? [];
   render();
+  loadExtras();
   // verificarea scurgerilor rulează în fundal (sute de conturi durează):
   // culorile se actualizează de câteva ori, fără să închidă o editare
   if (!fresh && !load.again) {
@@ -821,6 +937,20 @@ $('cancelCode').addEventListener('click', async () => {
   $('code').hidden = true;
   $('code').required = false;
   refresh();
+});
+
+// aplicația Notițe (versiunea web), într-o fereastră proprie
+$('openApp').addEventListener('click', async () => {
+  await chrome.windows
+    .create({
+      url: 'https://notite-kappado.web.app/',
+      type: 'popup',
+      width: 1200,
+      height: 860,
+      focused: true,
+    })
+    .catch(() => chrome.tabs.create({ url: 'https://notite-kappado.web.app/' }));
+  window.close();
 });
 
 $('lockBtn').addEventListener('click', async () => {
