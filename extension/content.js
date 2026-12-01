@@ -286,6 +286,16 @@
       :host(.dark) .item.foot:hover, :host(.dark) .item.foot:focus { background: #2b3a31; }
       .fav.srch { background: transparent; font-size: 15px; }
       .fav.card { background: transparent; font-size: 18px; }
+      .ccart { flex: none; position: relative; width: 54px; height: 34px; border-radius: 5px;
+        box-shadow: 0 1px 3px rgba(0,0,0,.35), inset 0 0 0 1px rgba(255,255,255,.18); overflow: hidden; }
+      .ccart .bk { position: absolute; left: 4px; top: 3px; font-size: 7.5px; font-weight: 800; letter-spacing: .2px; }
+      .ccart .vs { position: absolute; right: 4px; bottom: 2px; font-size: 10px; font-weight: 900; font-style: italic; letter-spacing: .3px; }
+      .ccart .mc { position: absolute; right: 4px; bottom: 4px; width: 20px; height: 12px; }
+      .ccart .mc i { position: absolute; top: 0; width: 12px; height: 12px; border-radius: 50%; }
+      .ccart .mc .r { left: 0; background: #eb001b; }
+      .ccart .mc .o { right: 0; background: #f79e1b; opacity: .9; }
+      .item.expired { opacity: .55; }
+      .item.expired .exp { color: #d93025; font-weight: 700; }
       :host(.dark) .fav.srch { background: transparent; }
       .fav { flex: none; width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center;
         justify-content: center; overflow: hidden; background: #E7F2EC; color: #3F8F6B; font-weight: 700; font-size: 12px; }
@@ -756,6 +766,75 @@ const HEALTH_TIP = {
     return '';
   }
 
+  /// Banca din numele cardului → culorile cardulețului (fundal, text).
+  const BANKS = [
+    [/\bbcr\b|comercial/i, 'BCR', '#1d3a7d', '#3f68bd', '#fff'],
+    [/revolut/i, 'Revolut', '#1667d9', '#58a2ff', '#fff'],
+    [/\bbt\b|transilvania/i, 'BT', '#2a2967', '#5352b0', '#fff'],
+    [/\bing\b/i, 'ING', '#ff6200', '#ff9d52', '#fff'],
+    [/raiffeisen/i, 'Raiffeisen', '#f2d200', '#fff27a', '#222'],
+    [/\bbrd\b/i, 'BRD', '#b50e2a', '#e8455f', '#fff'],
+    [/\bcec\b/i, 'CEC', '#0b6b3a', '#2f9d63', '#fff'],
+    [/exim/i, 'Exim', '#16257a', '#3a52c8', '#fff'],
+    [/unicredit/i, 'UniCredit', '#c4001a', '#ff4d5e', '#fff'],
+    [/\botp\b/i, 'OTP', '#3f9a22', '#86d061', '#fff'],
+    [/garanti/i, 'Garanti', '#0a7a5a', '#40b38f', '#fff'],
+    [/libra/i, 'Libra', '#741d2a', '#ae3a4b', '#fff'],
+    [/salt/i, 'Salt', '#151515', '#4a4a4a', '#fff'],
+    [/wise/i, 'Wise', '#9fe870', '#cdf6b0', '#163300'],
+    [/alpha/i, 'Alpha', '#16437e', '#3667b2', '#fff'],
+    [/intesa/i, 'Intesa', '#0a5a3a', '#2f8a63', '#fff'],
+    [/patria/i, 'Patria', '#7a0c2e', '#b83a5e', '#fff'],
+    [/vista/i, 'Vista', '#003a70', '#2a6db0', '#fff'],
+    [/first bank/i, 'First Bank', '#00205b', '#2b4f9a', '#fff'],
+  ];
+
+  /// Cardulețul desenat: culoarea băncii, numele ei sus, emblema jos.
+  function cardArt(c) {
+    const b = BANKS.find(([re]) => re.test(`${c.title} ${c.holder || ''}`));
+    const [c1, c2, fg] = b
+      ? [b[2], b[3], b[4]]
+      : c.brand === 'Visa'
+        ? ['#1a1f71', '#3a45b5', '#fff']
+        : ['#2b2b2b', '#5a5a5a', '#fff'];
+    const mark =
+      c.brand === 'Visa'
+        ? '<span class="vs">VISA</span>'
+        : c.brand === 'Mastercard' || c.brand === 'Maestro'
+          ? '<span class="mc"><i class="r"></i><i class="o"></i></span>'
+          : c.brand === 'Amex'
+            ? '<span class="vs">AMEX</span>'
+            : '';
+    return `<span class="ccart" style="background:linear-gradient(135deg,${c1},${c2});color:${fg}"><span class="bk">${esc(b ? b[1] : '')}</span>${mark}</span>`;
+  }
+
+  /// Expirat: după ultima zi a lunii de pe card.
+  function cardExpired(exp) {
+    const m = String(exp || '').match(/(\d{1,2})\s*[/.\-\s]\s*(\d{2,4})/);
+    if (!m) return false;
+    const y = m[2].length === 2 ? 2000 + Number(m[2]) : Number(m[2]);
+    return new Date(y, Number(m[1]), 1) <= new Date();
+  }
+
+  /// Un card pe număr (cel cu expirarea cea mai nouă; la egalitate, cel cu
+  /// nume), cele valabile primele.
+  function sortCards(items) {
+    const key = (c) => {
+      const m = String(c.expiry || '').match(/(\d{1,2})\D+(\d{2,4})/);
+      return m ? (m[2].length === 2 ? 2000 + Number(m[2]) : Number(m[2])) * 100 + Number(m[1]) : 0;
+    };
+    const best = new Map();
+    for (const c of items) {
+      const k = `${c.brand}|${c.last4}`;
+      const o = best.get(k);
+      const named = (x) => (x.title && x.title !== x.brand ? 1 : 0);
+      if (!o || key(c) > key(o) || (key(c) === key(o) && named(c) > named(o))) best.set(k, c);
+    }
+    return [...best.values()]
+      .map((c) => ({ ...c, expired: cardExpired(c.expiry) }))
+      .sort((a, b) => Number(a.expired) - Number(b.expired));
+  }
+
   async function showCardMenu(field) {
     const r = await send({ type: 'pageCards' });
     if (!r) return;
@@ -763,13 +842,16 @@ const HEALTH_TIP = {
       if (r.loggedIn === false) return;
       menu.innerHTML = `<div class="head">💳 Notițe · carduri</div><div class="note">🔒 Notițe e blocat. Deschide iconița extensiei ca să-l deblochezi.</div>`;
     } else {
-      if (!r.items.length) return hideMenu();
+      const cards = sortCards(r.items);
+      if (!cards.length) return hideMenu();
+      // ca la Google: cardulețul băncii, numele cardului, apoi
+      // „Mastercard ••0923 • 08/28”; cele expirate la final, estompate
       menu.innerHTML =
         '<div class="head">💳 Notițe · carduri</div>' +
-        r.items
+        cards
           .map(
             (c) =>
-              `<div class="item acc" tabindex="0" data-card="${esc(c.id)}"><span class="fav card">💳</span><span class="txt"><span class="t">${esc(c.brand)} •••• ${esc(c.last4)}</span><span class="s">${esc([c.title !== c.brand ? c.title : '', c.holder, c.expiry ? `exp. ${c.expiry}` : ''].filter(Boolean).join(' · '))}</span></span></div>`,
+              `<div class="item acc${c.expired ? ' expired' : ''}" tabindex="0" data-card="${esc(c.id)}">${cardArt(c)}<span class="txt"><span class="t">${esc(c.title)}</span><span class="s">${esc(`${c.brand} ••${c.last4}${c.expiry ? ` • ${c.expiry}` : ''}`)}${c.expired ? ' · <b class="exp">expirat</b>' : ''}</span></span></div>`,
           )
           .join('');
     }

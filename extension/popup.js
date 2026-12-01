@@ -72,9 +72,62 @@ function renderExtras() {
   box.replaceChildren(...parts);
 }
 
+/// Banca din numele cardului → culorile cardulețului (ca în meniul de plată).
+const BANKS = [
+  [/\bbcr\b|comercial/i, 'BCR', '#1d3a7d', '#3f68bd', '#fff'],
+  [/revolut/i, 'Revolut', '#1667d9', '#58a2ff', '#fff'],
+  [/\bbt\b|transilvania/i, 'BT', '#2a2967', '#5352b0', '#fff'],
+  [/\bing\b/i, 'ING', '#ff6200', '#ff9d52', '#fff'],
+  [/raiffeisen/i, 'Raiffeisen', '#f2d200', '#fff27a', '#222'],
+  [/\bbrd\b/i, 'BRD', '#b50e2a', '#e8455f', '#fff'],
+  [/\bcec\b/i, 'CEC', '#0b6b3a', '#2f9d63', '#fff'],
+  [/exim/i, 'Exim', '#16257a', '#3a52c8', '#fff'],
+  [/unicredit/i, 'UniCredit', '#c4001a', '#ff4d5e', '#fff'],
+  [/\botp\b/i, 'OTP', '#3f9a22', '#86d061', '#fff'],
+  [/garanti/i, 'Garanti', '#0a7a5a', '#40b38f', '#fff'],
+  [/libra/i, 'Libra', '#741d2a', '#ae3a4b', '#fff'],
+  [/salt/i, 'Salt', '#151515', '#4a4a4a', '#fff'],
+  [/wise/i, 'Wise', '#9fe870', '#cdf6b0', '#163300'],
+  [/alpha/i, 'Alpha', '#16437e', '#3667b2', '#fff'],
+  [/intesa/i, 'Intesa', '#0a5a3a', '#2f8a63', '#fff'],
+  [/patria/i, 'Patria', '#7a0c2e', '#b83a5e', '#fff'],
+  [/vista/i, 'Vista', '#003a70', '#2a6db0', '#fff'],
+  [/first bank/i, 'First Bank', '#00205b', '#2b4f9a', '#fff'],
+];
+
+function cardArt(e) {
+  const b = BANKS.find(([re]) => re.test(`${e.title} ${e.holder || ''}`));
+  const [c1, c2, fg] = b
+    ? [b[2], b[3], b[4]]
+    : e.brand === 'Visa'
+      ? ['#1a1f71', '#3a45b5', '#fff']
+      : ['#2b2b2b', '#5a5a5a', '#fff'];
+  const art = document.createElement('span');
+  art.className = 'ccart';
+  art.style.background = `linear-gradient(135deg,${c1},${c2})`;
+  art.style.color = fg;
+  const bk = document.createElement('span');
+  bk.className = 'bk';
+  bk.textContent = b ? b[1] : '';
+  art.append(bk);
+  if (e.brand === 'Visa' || e.brand === 'Amex') {
+    const v = document.createElement('span');
+    v.className = 'vs';
+    v.textContent = e.brand === 'Visa' ? 'VISA' : 'AMEX';
+    art.append(v);
+  } else if (e.brand === 'Mastercard' || e.brand === 'Maestro') {
+    const mc = document.createElement('span');
+    mc.className = 'mc';
+    mc.innerHTML = '<i class="r"></i><i class="o"></i>';
+    art.append(mc);
+  }
+  return art;
+}
+
 function extraRow(e) {
   const row = document.createElement('div');
   row.className = 'it';
+  if (e.type === 'card') row.append(cardArt(e));
   const txt = document.createElement('div');
   txt.className = 'txt';
   const t = document.createElement('div');
