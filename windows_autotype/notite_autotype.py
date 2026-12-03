@@ -219,10 +219,17 @@ class Picker:
                      bg="#F4F1EA", fg="#5E6559", font=("Segoe UI", 9), anchor="w").pack(fill="x", padx=12)
         self.q = tk.Entry(w, font=("Segoe UI", 11), relief="solid", bd=1)
         self.q.pack(fill="x", padx=12, pady=6)
-        self.lb = tk.Listbox(w, font=("Segoe UI", 11), height=min(10, max(3, len(items))),
-                             width=52, activestyle="none", relief="solid", bd=1,
+        box = tk.Frame(w, bg="#F4F1EA")
+        box.pack(fill="both", padx=12, pady=(0, 6))
+        self.lb = tk.Listbox(box, font=("Segoe UI", 11), height=min(14, max(3, len(items))),
+                             width=48, activestyle="none", relief="solid", bd=1,
                              selectbackground="#3F8F6B", selectforeground="white")
-        self.lb.pack(fill="both", padx=12, pady=(0, 6))
+        sb = tk.Scrollbar(box, orient="vertical", command=self.lb.yview)
+        self.lb.configure(yscrollcommand=sb.set)
+        self.lb.pack(side="left", fill="both", expand=True)
+        sb.pack(side="right", fill="y")
+        # rotița mouse-ului derulează lista oriunde ar fi cursorul în fereastră
+        w.bind_all("<MouseWheel>", self.wheel)
         tk.Label(w, text="Enter = alege   ·   Esc = renunță", bg="#F4F1EA", fg="#5E6559",
                  font=("Segoe UI", 8)).pack(pady=(0, 8))
         self.fill_list()
@@ -266,8 +273,16 @@ class Picker:
         self.lb.see(i)
         return "break"
 
+    def wheel(self, e):
+        try:
+            self.lb.yview_scroll(-1 if e.delta > 0 else 1, "units")
+        except tk.TclError:
+            pass
+        return "break"
+
     def close(self):
         try:
+            self.w.unbind_all("<MouseWheel>")
             self.w.destroy()
         except tk.TclError:
             pass
@@ -303,14 +318,21 @@ class Picker:
 
 
 def place_over(w, hwnd):
-    """În mijlocul ferestrei țintă (ex. MEGA), întreagă pe ecran."""
+    """LÂNGĂ fereastra țintă (ex. MEGA), ca să nu-i acopere căsuțele:
+    în dreapta ei dacă e loc, altfel în stânga, altfel în colțul ecranului;
+    mereu întreagă pe ecran."""
     w.update_idletasks()
     ww, wh = w.winfo_reqwidth(), w.winfo_reqheight()
     sw, sh = w.winfo_screenwidth(), w.winfo_screenheight()
     r = wt.RECT()
     if hwnd and user32.GetWindowRect(hwnd, ctypes.byref(r)) and r.right > r.left:
-        x = (r.left + r.right) // 2 - ww // 2
-        y = (r.top + r.bottom) // 2 - wh // 2
+        y = r.top
+        if r.right + 12 + ww <= sw:
+            x = r.right + 12
+        elif r.left - 12 - ww >= 0:
+            x = r.left - 12 - ww
+        else:
+            x, y = sw - ww - 8, sh - wh - 48  # colțul din dreapta-jos
     else:
         x, y = (sw - ww) // 2, (sh - wh) // 2
     x = max(8, min(x, sw - ww - 8))
