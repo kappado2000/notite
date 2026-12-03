@@ -8,6 +8,7 @@ import '../../data/notes_store.dart';
 import '../../models/secret_item.dart';
 import '../../services/breach_check.dart';
 import '../../services/password_tools.dart';
+import '../../services/recovery_codes.dart';
 import '../../services/totp.dart';
 import '../../utils/format.dart';
 import '../../widgets/pickers.dart';
@@ -342,8 +343,7 @@ class SecretDetailScreen extends StatelessWidget {
               _Field(f.label, f.value, secret: f.secret, copyValue: f.copy),
           ],
           if (item.totp.isNotEmpty) _TotpField(secret: item.totp),
-          if (item.recoveryCodes.trim().isNotEmpty)
-            _RecoveryField(codes: item.recoveryCodes.trim()),
+          if (item.recoveryCodes.trim().isNotEmpty) _RecoveryField(item: item),
           if (item.type == SecretType.wifi && item.username.isNotEmpty)
             Padding(
               padding: const EdgeInsets.all(16),
@@ -718,9 +718,11 @@ class _TotpFieldState extends State<_TotpField> {
 }
 
 /// Codurile de rezervă 2FA: ascunse până apeși „Arată”; copiere.
+/// „Recuperare”: cheia de recuperare sau codurile de rezervă. Codurile se
+/// bifează ca folosite (atinge-l), ca să știi câte mai ai.
 class _RecoveryField extends StatefulWidget {
-  const _RecoveryField({required this.codes});
-  final String codes;
+  const _RecoveryField({required this.item});
+  final SecretItem item;
 
   @override
   State<_RecoveryField> createState() => _RecoveryFieldState();
@@ -729,19 +731,78 @@ class _RecoveryField extends StatefulWidget {
 class _RecoveryFieldState extends State<_RecoveryField> {
   bool _shown = false;
 
+  Future<void> _toggle(String code, bool used) async {
+    final store = context.read<NotesStore>();
+    final cur = store.secret(widget.item.id);
+    if (cur == null) return;
+    await store.saveSecret(
+      cur.copy()
+        ..recoveryCodes = RecoveryCodes.setUsed(cur.recoveryCodes, code, used),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final n = widget.codes.split('\n').where((l) => l.trim().isNotEmpty).length;
+    final scheme = Theme.of(context).colorScheme;
+    final raw = widget.item.recoveryCodes.trim();
+    final key = RecoveryCodes.isKey(raw);
+    final entries = RecoveryCodes.entries(raw);
+    final unused = RecoveryCodes.unused(raw);
+    final mono = const TextStyle(fontFamily: 'monospace', fontSize: 15);
     return ListTile(
       leading: const Icon(Icons.password),
       title: Text(
-        'Coduri de rezervă 2FA ($n)',
+        key
+            ? 'Cheie de recuperare'
+            : 'Coduri de rezervă ($unused din ${entries.length} bune)',
         style: Theme.of(context).textTheme.labelMedium,
       ),
-      subtitle: SelectableText(
-        _shown ? widget.codes : '•••• •••• (ascunse)',
-        style: const TextStyle(fontFamily: 'monospace', fontSize: 15),
-      ),
+      subtitle: !_shown
+          ? Text(
+              key ? '•••• •••• •••• (ascunsă)' : '•••• •••• (ascunse)',
+              style: mono,
+            )
+          : key
+          ? SelectableText(entries.first.code, style: mono)
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (RecoveryCodes.runningLow(raw))
+                  Text(
+                    'Mai ai puține coduri – generează altele pe site.',
+                    style: TextStyle(color: scheme.error, fontSize: 12),
+                  ),
+                Wrap(
+                  spacing: 6,
+                  children: [
+                    for (final e in entries)
+                      InkWell(
+                        borderRadius: BorderRadius.circular(6),
+                        onTap: () => _toggle(e.code, !e.used),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 3,
+                          ),
+                          child: Text(
+                            e.code,
+                            style: mono.copyWith(
+                              decoration: e.used
+                                  ? TextDecoration.lineThrough
+                                  : null,
+                              color: e.used ? scheme.outline : null,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                Text(
+                  'Atinge un cod ca să-l bifezi folosit.',
+                  style: TextStyle(fontSize: 11, color: scheme.outline),
+                ),
+              ],
+            ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -755,13 +816,16 @@ class _RecoveryFieldState extends State<_RecoveryField> {
             onPressed: () => setState(() => _shown = !_shown),
           ),
           IconButton(
-            tooltip: 'Copiază codurile',
+            tooltip: key ? 'Copiază cheia' : 'Copiază codurile bune',
             icon: const Icon(Icons.copy),
             onPressed: () => copyValue(
               context,
-              widget.codes,
+              [
+                for (final e in entries)
+                  if (!e.used) e.code,
+              ].join('\n'),
               secret: true,
-              what: 'Coduri copiate',
+              what: key ? 'Cheie copiată' : 'Coduri copiate',
             ),
           ),
         ],

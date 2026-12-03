@@ -254,7 +254,7 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen> {
         title: const Text('Autentificator'),
         actions: [
           IconButton(
-            tooltip: 'Coduri de rezervă (toate conturile)',
+            tooltip: 'Recuperare: chei și coduri de rezervă (toate conturile)',
             icon: const Icon(Icons.password),
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const RecoveryCodesScreen()),

@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:notite/models/secret_item.dart';
@@ -109,7 +112,57 @@ void main() {
     ]);
     expect(t, contains('Rețea'));
     expect(t, contains('  [ ] 3333 4444'));
-    expect(t, contains('fără coduri de rezervă salvate'));
+    expect(t, contains('FĂRĂ CHEI SAU CODURI SALVATE'));
     expect(t, contains('  - Fără coduri (ana@exemplu.ro)'));
+  });
+
+  test('cheie de recuperare vs coduri de rezervă', () {
+    expect(RecoveryCodes.isKey('ABCD-EFGH-IJKL-MNOP-QRST-UVWX-YZ12'), isTrue);
+    expect(RecoveryCodes.isKey('1111 2222\n3333 4444'), isFalse);
+    expect(RecoveryCodes.isKey('12345678'), isFalse);
+  });
+
+  test('codurile folosite se bifează și se numără', () {
+    var raw = '1111 2222\n3333 4444\n5555 6666\n7777 8888';
+    raw = RecoveryCodes.setUsed(raw, '3333 4444', true);
+    expect(raw.split('\n')[1], '${RecoveryCodes.usedMark}3333 4444');
+    expect(RecoveryCodes.unused(raw), 3);
+    expect(RecoveryCodes.runningLow(raw), isFalse);
+    raw = RecoveryCodes.setUsed(raw, '1111 2222', true);
+    expect(RecoveryCodes.runningLow(raw), isTrue);
+    raw = RecoveryCodes.setUsed(raw, '3333 4444', false);
+    expect(RecoveryCodes.unused(raw), 3);
+    expect(RecoveryCodes.entries(raw).first.used, isTrue);
+  });
+
+  test('Word și Excel: fișiere Office valide, cu cheile și codurile', () {
+    final a = [
+      _login(
+        'k',
+        'Apple',
+        totp: 'JBSWY3DPEHPK3PXP',
+        codes: 'ABCD-EFGH-IJKL-MNOP-QRST-UVWX-YZ12',
+      ),
+      _login(
+        'c',
+        'Rețea & Co',
+        totp: 'JBSWY3DPEHPK3PXP',
+        codes: '1111 2222\n${RecoveryCodes.usedMark}3333 4444',
+      ),
+      _login('n', 'Fără', totp: 'JBSWY3DPEHPK3PXP'),
+    ];
+    String part(List<int> zip, String name) =>
+        utf8.decode(ZipDecoder().decodeBytes(zip).findFile(name)!.content);
+    final doc = part(RecoveryCodes.docx(a), 'word/document.xml');
+    expect(doc, contains('Chei de recuperare'));
+    expect(doc, contains('ABCD-EFGH-IJKL-MNOP-QRST-UVWX-YZ12'));
+    expect(doc, contains('Rețea &amp; Co'));
+    expect(doc, contains('☒  3333 4444'));
+    final x = RecoveryCodes.xlsx(a);
+    final sheet = part(x, 'xl/worksheets/sheet1.xml');
+    expect(sheet, contains('Cheie de recuperare'));
+    expect(sheet, contains('Fără coduri salvate'));
+    expect(sheet, contains('<autoFilter ref="A1:F5"/>'));
+    expect(part(x, 'xl/workbook.xml'), contains('Recuperare 2FA'));
   });
 }

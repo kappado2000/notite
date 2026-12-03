@@ -86,49 +86,91 @@ class _RecoveryCodesScreenState extends State<RecoveryCodesScreen> {
   Future<void> _export(List<SecretItem> accounts) async {
     final settings = context.read<AppSettings>();
     final messenger = ScaffoldMessenger.of(context);
-    final kind = await showDialog<String>(
+    Widget opt(BuildContext ctx, String k, IconData icon, String t, String s) =>
+        ListTile(
+          leading: Icon(icon),
+          title: Text(t),
+          subtitle: Text(s),
+          onTap: () => Navigator.pop(ctx, k),
+        );
+    final kind = await showModalBottomSheet<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        icon: const Icon(Icons.print_outlined),
-        title: const Text('Exportă codurile de rezervă'),
-        content: const Text(
-          'Fișierul cu toate codurile e NECRIPTAT. Printează-l sau copiază-l '
-          'într-un loc sigur, apoi șterge-l de pe dispozitiv (și din '
-          'Descărcări / coș).\n\n'
-          'PDF: foaie gata de printat, cu căsuțe de bifat.\n'
-          'Text: fișier .txt simplu, se deschide oriunde.',
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: Text(
+                  'Toate cheile și codurile de recuperare, într-un fișier '
+                  'NECRIPTAT. Printează-l sau păstrează-l într-un loc sigur, '
+                  'apoi șterge-l de pe dispozitiv (și din Descărcări / coș).',
+                ),
+              ),
+              opt(
+                ctx,
+                'pdf',
+                Icons.picture_as_pdf_outlined,
+                'PDF',
+                'Foaie gata de printat, cu căsuțe de bifat',
+              ),
+              opt(
+                ctx,
+                'docx',
+                Icons.description_outlined,
+                'Word (.docx)',
+                'Document de păstrat sau de modificat',
+              ),
+              opt(
+                ctx,
+                'xlsx',
+                Icons.table_chart_outlined,
+                'Excel (.xlsx)',
+                'Tabel: cont, utilizator, site, tip, cod, folosit',
+              ),
+              opt(
+                ctx,
+                'txt',
+                Icons.notes,
+                'Text (.txt)',
+                'Fișier simplu, se deschide oriunde',
+              ),
+            ],
+          ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Renunță'),
-          ),
-          OutlinedButton(
-            onPressed: () => Navigator.pop(ctx, 'txt'),
-            child: const Text('Text'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, 'pdf'),
-            child: const Text('PDF'),
-          ),
-        ],
       ),
     );
     if (kind == null) return;
+    const name = 'Recuperare-2FA';
     try {
       final open = kIsWeb ? FileOpener.open : FileOpener.share;
-      if (kind == 'pdf') {
-        await open(
-          'Coduri-rezerva-2FA.pdf',
-          'application/pdf',
-          await RecoveryCodes.pdf(accounts),
-        );
-      } else {
-        await open(
-          'Coduri-rezerva-2FA.txt',
-          'text/plain',
-          utf8.encode(RecoveryCodes.text(accounts)),
-        );
+      switch (kind) {
+        case 'pdf':
+          await open(
+            '$name.pdf',
+            'application/pdf',
+            await RecoveryCodes.pdf(accounts),
+          );
+        case 'docx':
+          await open(
+            '$name.docx',
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            RecoveryCodes.docx(accounts),
+          );
+        case 'xlsx':
+          await open(
+            '$name.xlsx',
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            RecoveryCodes.xlsx(accounts),
+          );
+        default:
+          await open(
+            '$name.txt',
+            'text/plain',
+            utf8.encode(RecoveryCodes.text(accounts)),
+          );
       }
       settings.markRecoveryExport(RecoveryCodes.fingerprint(accounts));
     } catch (e) {
@@ -142,19 +184,37 @@ class _RecoveryCodesScreenState extends State<RecoveryCodesScreen> {
     final settings = context.watch<AppSettings>();
     final scheme = Theme.of(context).colorScheme;
     final accounts = RecoveryCodes.accounts(store.secrets);
-    final withCodes = accounts
-        .where((i) => i.recoveryCodes.trim().isNotEmpty)
-        .length;
+    bool has(SecretItem i) => i.recoveryCodes.trim().isNotEmpty;
+    final keys = [
+      for (final i in accounts)
+        if (has(i) && RecoveryCodes.isKey(i.recoveryCodes)) i,
+    ];
+    final codes = [
+      for (final i in accounts)
+        if (has(i) && !RecoveryCodes.isKey(i.recoveryCodes)) i,
+    ];
+    final without = [
+      for (final i in accounts)
+        if (!has(i)) i,
+    ];
     final lastAt = settings.recoveryExportAt;
     final stale =
         accounts.isNotEmpty &&
         settings.recoveryExportHash != RecoveryCodes.fingerprint(accounts);
+    Widget header(String t) => Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+      child: Text(
+        t,
+        style: Theme.of(context).textTheme.titleSmall
+            ?.copyWith(color: scheme.primary),
+      ),
+    );
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Coduri de rezervă'),
+        title: const Text('Recuperare'),
         actions: [
           IconButton(
-            tooltip: _shown ? 'Ascunde codurile' : 'Arată codurile',
+            tooltip: _shown ? 'Ascunde' : 'Arată',
             icon: Icon(
               _shown
                   ? Icons.visibility_off_outlined
@@ -163,8 +223,8 @@ class _RecoveryCodesScreenState extends State<RecoveryCodesScreen> {
             onPressed: () => setState(() => _shown = !_shown),
           ),
           IconButton(
-            tooltip: 'Exportă (PDF de printat)',
-            icon: const Icon(Icons.picture_as_pdf_outlined),
+            tooltip: 'Exportă (PDF, Word, Excel, text)',
+            icon: const Icon(Icons.ios_share),
             onPressed: accounts.isEmpty ? null : () => _export(accounts),
           ),
         ],
@@ -180,17 +240,17 @@ class _RecoveryCodesScreenState extends State<RecoveryCodesScreen> {
                 stale ? Icons.print_outlined : Icons.check_circle_outline,
               ),
               title: Text(
-                '$withCodes din ${accounts.length} conturi cu 2FA au coduri '
-                'de rezervă',
+                '${keys.length} chei de recuperare · ${codes.length} conturi '
+                'cu coduri de rezervă',
               ),
               subtitle: Text(
                 lastAt == null
-                    ? 'Nu ai exportat încă foaia de printat.'
+                    ? 'Nu ai exportat încă documentul.'
                     : stale
                     ? 'S-au schimbat de la ultimul export '
-                          '(${formatShortDate(lastAt)}). Exportă și printează '
-                          'din nou.'
-                    : 'Foaia exportată pe ${formatShortDate(lastAt)} e la zi.',
+                          '(${formatShortDate(lastAt)}). Exportă din nou.'
+                    : 'Documentul exportat pe ${formatShortDate(lastAt)} e '
+                          'la zi.',
               ),
               trailing: accounts.isEmpty
                   ? null
@@ -204,12 +264,24 @@ class _RecoveryCodesScreenState extends State<RecoveryCodesScreen> {
             const Padding(
               padding: EdgeInsets.all(32),
               child: Text(
-                'Niciun cont cu 2FA încă. Codurile de rezervă le primești de '
-                'la site când activezi verificarea în doi pași.',
+                'Niciun cont cu 2FA încă. Codurile de rezervă sau cheia de '
+                'recuperare le primești de la site când activezi verificarea '
+                'în doi pași.',
                 textAlign: TextAlign.center,
               ),
             ),
-          for (final i in accounts) _row(i),
+          if (keys.isNotEmpty) ...[
+            header('Chei de recuperare'),
+            for (final i in keys) _row(i),
+          ],
+          if (codes.isNotEmpty) ...[
+            header('Coduri de rezervă'),
+            for (final i in codes) _row(i),
+          ],
+          if (without.isNotEmpty) ...[
+            header('Fără chei sau coduri salvate'),
+            for (final i in without) _row(i),
+          ],
         ],
       ),
     );
@@ -217,9 +289,10 @@ class _RecoveryCodesScreenState extends State<RecoveryCodesScreen> {
 
   Widget _row(SecretItem i) {
     final scheme = Theme.of(context).colorScheme;
-    final codes = RecoveryCodes.lines(i.recoveryCodes);
-    final sub = [if (i.username.isNotEmpty) i.username].join(' · ');
-    if (codes.isEmpty) {
+    final raw = i.recoveryCodes;
+    final entries = RecoveryCodes.entries(raw);
+    final sub = i.username;
+    if (entries.isEmpty) {
       return ListTile(
         leading: SecretAvatar(item: i),
         title: Text(i.displayTitle),
@@ -228,7 +301,7 @@ class _RecoveryCodesScreenState extends State<RecoveryCodesScreen> {
             children: [
               if (sub.isNotEmpty) TextSpan(text: '$sub\n'),
               TextSpan(
-                text: 'Fără coduri de rezervă – atinge ca să le adaugi',
+                text: 'Nimic salvat – atinge ca să adaugi codurile sau cheia',
                 style: TextStyle(color: scheme.error),
               ),
             ],
@@ -241,6 +314,7 @@ class _RecoveryCodesScreenState extends State<RecoveryCodesScreen> {
         ),
       );
     }
+    final low = RecoveryCodes.runningLow(raw);
     return ListTile(
       leading: SecretAvatar(item: i),
       title: Text(i.displayTitle),
@@ -248,28 +322,44 @@ class _RecoveryCodesScreenState extends State<RecoveryCodesScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (sub.isNotEmpty) Text(sub),
+          if (low)
+            Text(
+              'Mai ai ${RecoveryCodes.unused(raw)} coduri bune – generează '
+              'altele pe site',
+              style: TextStyle(color: scheme.error),
+            ),
           const SizedBox(height: 4),
           Wrap(
             spacing: 14,
             runSpacing: 2,
             children: [
-              for (final c in codes)
+              for (final e in entries)
                 Text(
-                  _shown ? c : '•' * c.length.clamp(4, 10),
-                  style: const TextStyle(fontFamily: 'monospace', fontSize: 14),
+                  _shown ? e.code : '•' * e.code.length.clamp(4, 10),
+                  style: TextStyle(
+                    fontFamily: 'monospace',
+                    fontSize: 14,
+                    decoration: e.used ? TextDecoration.lineThrough : null,
+                    color: e.used ? scheme.outline : null,
+                  ),
                 ),
             ],
           ),
         ],
       ),
       trailing: IconButton(
-        tooltip: 'Copiază codurile',
+        tooltip: RecoveryCodes.isKey(raw)
+            ? 'Copiază cheia'
+            : 'Copiază codurile',
         icon: const Icon(Icons.copy),
         onPressed: () => copyValue(
           context,
-          codes.join('\n'),
+          [
+            for (final e in entries)
+              if (!e.used) e.code,
+          ].join('\n'),
           secret: true,
-          what: 'Coduri copiate',
+          what: RecoveryCodes.isKey(raw) ? 'Cheie copiată' : 'Coduri copiate',
         ),
       ),
       onTap: () => Navigator.of(

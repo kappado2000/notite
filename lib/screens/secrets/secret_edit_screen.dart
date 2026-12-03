@@ -769,10 +769,12 @@ class _SecretEditScreenState extends State<SecretEditScreen> {
       _totpField(),
       _text(
         'recoveryCodes',
-        'Coduri de rezervă 2FA (opțional)',
+        'Recuperare 2FA: coduri de rezervă sau cheie (opțional)',
         icon: Icons.password,
         maxLines: 6,
-        hint: 'Codurile date de site la activarea 2FA, câte unul pe rând',
+        hint:
+            'Codurile de rezervă câte unul pe rând, sau cheia de recuperare '
+            '(Apple, MEGA, Microsoft) pe un singur rând',
       ),
       _dropdown<String>('Categorie', Icons.folder_outlined, _category, [
         ('', 'Automat (${autoLoginCategory(_i).label})'),

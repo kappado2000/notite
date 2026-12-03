@@ -633,7 +633,7 @@ async function editRow(row, i) {
     l.append(t);
     form.append(l);
   };
-  area('Coduri de rezervă 2FA (câte unul pe rând)', 'recoveryCodes', d.recoveryCodes);
+  area('Recuperare 2FA: coduri de rezervă (câte unul pe rând) sau cheie de recuperare', 'recoveryCodes', d.recoveryCodes);
   area('Notițe', 'notes', d.notes);
   const bar = document.createElement('div');
   bar.className = 'row';
