@@ -4,6 +4,9 @@
 import { baseDomain } from './lib/domain.js';
 import { totpCode } from './lib/totp.js';
 
+/// Decalajul ceasului față de serverul Google (ms), aflat o dată.
+let skewMs = null;
+
 const $ = (id) => document.getElementById(id);
 
 const send = (msg) =>
@@ -598,7 +601,9 @@ async function editRow(row, i) {
       tfa.setCustomValidity('');
       return;
     }
-    const r = await totpCode(v);
+    // ora exactă (ceasul calculatorului poate fi decalat)
+    if (skewMs == null) skewMs = (await send({ type: 'clockSkew' }).catch(() => 0)) || 0;
+    const r = await totpCode(v, Date.now() + skewMs);
     if (r) {
       now.textContent = `Cod acum: ${r.code.replace(/(\d{3})(?=\d)/g, '$1 ')} · încă ${r.remaining} s`;
       now.classList.remove('bad');

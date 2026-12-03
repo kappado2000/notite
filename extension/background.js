@@ -25,7 +25,37 @@ import {
 } from './lib/crypto.js';
 import * as fb from './lib/firebase.js';
 import { matches, siteTitle, hostOf, baseDomain, accountSite } from './lib/domain.js';
-import { totpCode } from './lib/totp.js';
+import { totpCode as rawTotpCode } from './lib/totp.js';
+
+// --------------------------------------------- ora exactă (coduri 2FA)
+// Codurile 2FA depind de oră: dacă ceasul calculatorului e decalat (ex. cu
+// un minut), codurile ies greșite și site-urile le resping. Aflăm ora
+// serverului Google (Firestore, la care vorbim oricum) și o folosim.
+const SKEW_TTL = 30 * 60 * 1000;
+
+async function clockSkew() {
+  const { skew = 0, skewAt = 0 } = await chrome.storage.session.get(['skew', 'skewAt']);
+  if (Date.now() - skewAt < SKEW_TTL) return skew;
+  try {
+    const t0 = Date.now();
+    const r = await fetch('https://firestore.googleapis.com/', { method: 'HEAD', cache: 'no-store' });
+    const t1 = Date.now();
+    const server = Date.parse(r.headers.get('date') || '');
+    if (!Number.isFinite(server)) return skew;
+    // ora serverului are secunde întregi: +500 ms = mijlocul secundei
+    const s = server + 500 - (t0 + t1) / 2;
+    const value = Math.abs(s) < 1500 ? 0 : Math.round(s);
+    await chrome.storage.session.set({ skew: value, skewAt: Date.now() });
+    return value;
+  } catch {
+    return skew;
+  }
+}
+
+/// Codul 2FA după ora exactă (corectată cu decalajul ceasului).
+async function totpCode(text) {
+  return rawTotpCode(text, Date.now() + (await clockSkew()));
+}
 import { healthOf, sha1Hex, pwned, isWeak } from './lib/health.js';
 
 /// Blocare automată după atâtea minute fără folosire; 0 = niciodată
@@ -1121,6 +1151,10 @@ async function handle(msg, sender) {
       await touch();
       return { ok: true };
     }
+    case 'clockSkew':
+      // fereastra extensiei: decalajul ceasului, pentru codul 2FA din editare
+      if (!fromExtension(sender)) return 0;
+      return clockSkew();
     case 'extras': {
       // cardurile, conturile bancare și Wi-Fi pentru fereastra extensiei
       // (fără numere întregi: doar ce se vede în listă)
