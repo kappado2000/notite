@@ -44,6 +44,45 @@ GroupTint secretTint(BuildContext context, SecretType t) {
 
 /// Iconița din listă: culoarea și inițiala serviciului recunoscut
 /// (eMAG, Netflix, BT…) sau iconița tipului.
+/// Iconița uneia dintre aplicațiile tale, după titlul sau adresa contului
+/// (null = alt cont).
+String? ownAppIcon(SecretItem i) {
+  const strip = {
+    'ă': 'a',
+    'â': 'a',
+    'î': 'i',
+    'ș': 's',
+    'ş': 's',
+    'ț': 't',
+    'ţ': 't',
+  };
+  final t = i.title.toLowerCase().split('').map((c) => strip[c] ?? c).join();
+  final u = [i.url, ...i.sites].join(' ').toLowerCase();
+  String? pick(String name) => 'assets/own_apps/$name.png';
+  if (t.contains('calorii fit') || u.contains('calorii-')) {
+    return pick('calorii');
+  }
+  if (t.contains('evidenta vehicule') || u.contains('evidenta-vehicule')) {
+    return pick('vehicule');
+  }
+  if (t.contains('pescar') ||
+      u.contains('delta-kappado') ||
+      u.contains('pescar-delta')) {
+    return pick('delta');
+  }
+  if (t.trim() == 'notite' ||
+      t.startsWith('notite ') ||
+      u.contains('notite-kappado')) {
+    return pick('notite');
+  }
+  if (t.contains('portofel') ||
+      u.contains('cont-kappado') ||
+      u.contains('portofel-')) {
+    return pick('cont');
+  }
+  return null;
+}
+
 class SecretAvatar extends StatelessWidget {
   const SecretAvatar({super.key, required this.item, this.radius = 20});
 
@@ -55,6 +94,21 @@ class SecretAvatar extends StatelessWidget {
     final letter = _letter(context);
     if (item.type != SecretType.login && item.type != SecretType.subscription) {
       return letter;
+    }
+    // aplicațiile tale (Calorii Fit, Deltă…): iconița lor, din aplicație
+    final own = ownAppIcon(item);
+    if (own != null) {
+      return Container(
+        width: radius * 2,
+        height: radius * 2,
+        padding: EdgeInsets.all(radius * 0.12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          shape: BoxShape.circle,
+          border: Border.all(color: Colors.black12),
+        ),
+        child: ClipOval(child: Image.asset(own, fit: BoxFit.cover)),
+      );
     }
     // iconița reală a site-ului; până se încarcă / dacă nu are: inițiala
     final domain = SiteIcons.domainOf(item);

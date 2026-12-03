@@ -101,6 +101,7 @@ flutter:
     - assets/fonts/NotoSans-Bold.ttf
     - assets/fonts/NotoSans-Italic.ttf
     - assets/fonts/NotoSans-BoldItalic.ttf
+    - assets/own_apps/
 
   # To add assets to your application, add an assets section, like this:
   # assets:
