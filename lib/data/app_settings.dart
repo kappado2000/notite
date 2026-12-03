@@ -132,6 +132,21 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Numele date de tine grupurilor din Autentificator (domeniu → nume),
+  /// ex. „mega.nz” → „MEGA”.
+  Map<String, String> get authGroupNames =>
+      ((_box.get('authGroupNames') as Map?) ?? const {}).cast<String, String>();
+  void setAuthGroupName(String domain, String? name) {
+    final m = {...authGroupNames};
+    if (name == null || name.trim().isEmpty) {
+      m.remove(domain);
+    } else {
+      m[domain] = name.trim();
+    }
+    _box.put('authGroupNames', m);
+    notifyListeners();
+  }
+
   /// Când ai copiat ultima dată codul fiecărui cont (id → ms).
   Map<String, int> get authUsed =>
       ((_box.get('authUsed') as Map?) ?? const {}).cast<String, int>();

@@ -15,6 +15,7 @@ import 'recovery_codes_screen.dart';
 import 'secret_detail_screen.dart';
 import 'secret_edit_screen.dart';
 import 'secret_widgets.dart';
+import '../../widgets/pickers.dart';
 
 /// „Autentificator”: toate conturile cu cheie 2FA și codurile lor, ca într-o
 /// aplicație de autentificare. Sus: căutare și (+) adăugare manuală; jos în
@@ -342,8 +343,32 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen> {
       groups.putIfAbsent(k, () => []).add(i);
     }
     final searching = _query.trim().isNotEmpty;
+    final settings = context.read<AppSettings>();
+    final names = settings.authGroupNames;
+    String nameOf(String k) => names[k] ?? k;
+    // întâi grupurile, apoi conturile fără grup; la „Alfabetic” fiecare
+    // parte în ordine alfabetică (la „Recent” rămâne ordinea folosirii)
+    final multi = [
+      for (final e in groups.entries)
+        if (e.value.length > 1) e,
+    ];
+    final single = [
+      for (final e in groups.entries)
+        if (e.value.length == 1) e,
+    ];
+    if (settings.authOrder == 'alpha') {
+      multi.sort(
+        (a, b) =>
+            nameOf(a.key).toLowerCase().compareTo(nameOf(b.key).toLowerCase()),
+      );
+      single.sort(
+        (a, b) => a.value.first.displayTitle.toLowerCase().compareTo(
+          b.value.first.displayTitle.toLowerCase(),
+        ),
+      );
+    }
     final out = <Widget>[];
-    for (final MapEntry(key: k, value: g) in groups.entries) {
+    for (final MapEntry(key: k, value: g) in [...multi, ...single]) {
       if (g.length == 1) {
         out.add(tile(g.first));
         continue;
@@ -353,6 +378,8 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen> {
         InkWell(
           onTap: () =>
               setState(() => open ? _openSites.remove(k) : _openSites.add(k)),
+          // ținut apăsat: numele grupului (ex. „MEGA” în loc de mega.nz)
+          onLongPress: () => _renameGroup(k, nameOf(k)),
           child: Container(
             decoration: BoxDecoration(
               border: Border(bottom: BorderSide(color: scheme.outlineVariant)),
@@ -364,7 +391,7 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen> {
                 const SizedBox(width: 16),
                 Expanded(
                   child: Text(
-                    k,
+                    nameOf(k),
                     style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w600,
@@ -407,6 +434,19 @@ class _AuthenticatorScreenState extends State<AuthenticatorScreen> {
       }
     }
     return out;
+  }
+
+  /// Numele grupului (gol = înapoi la domeniu, ex. mega.nz).
+  Future<void> _renameGroup(String domain, String current) async {
+    final settings = context.read<AppSettings>();
+    final name = await promptText(
+      context,
+      title: 'Numele grupului ($domain)',
+      initial: current == domain ? '' : current,
+      hint: 'ex. MEGA (gol = $domain)',
+    );
+    if (name == null) return;
+    settings.setAuthGroupName(domain, name);
   }
 
   /// Ordinea aleasă în Setări. La „Manual”, conturile noi vin la final.
