@@ -234,9 +234,7 @@ class Picker:
             wid.bind("<Up>", self.move)
         self.lb.bind("<Double-Button-1>", self.choose)
         w.protocol("WM_DELETE_WINDOW", self.close)
-        # lângă cursor
-        x, y = w.winfo_pointerx(), w.winfo_pointery()
-        w.geometry(f"+{max(0, x - 40)}+{max(0, y - 20)}")
+        place_over(w, hwnd)
         w.lift()
         w.focus_force()
         self.q.focus_set()
@@ -304,6 +302,22 @@ class Picker:
         log(f"completat ({self.kind}) în fereastra țintă")
 
 
+def place_over(w, hwnd):
+    """În mijlocul ferestrei țintă (ex. MEGA), întreagă pe ecran."""
+    w.update_idletasks()
+    ww, wh = w.winfo_reqwidth(), w.winfo_reqheight()
+    sw, sh = w.winfo_screenwidth(), w.winfo_screenheight()
+    r = wt.RECT()
+    if hwnd and user32.GetWindowRect(hwnd, ctypes.byref(r)) and r.right > r.left:
+        x = (r.left + r.right) // 2 - ww // 2
+        y = (r.top + r.bottom) // 2 - wh // 2
+    else:
+        x, y = (sw - ww) // 2, (sh - wh) // 2
+    x = max(8, min(x, sw - ww - 8))
+    y = max(8, min(y, sh - wh - 48))  # deasupra barei de activități
+    w.geometry(f"+{x}+{y}")
+
+
 def message(root, text):
     w = tk.Toplevel(root)
     w.title("Notițe")
@@ -312,13 +326,20 @@ def message(root, text):
     tk.Label(w, text=text, bg="#F4F1EA", font=("Segoe UI", 10), wraplength=360,
              justify="left").pack(padx=16, pady=14)
     tk.Button(w, text="OK", command=w.destroy, width=10).pack(pady=(0, 12))
-    x, y = w.winfo_pointerx(), w.winfo_pointery()
-    w.geometry(f"+{max(0, x - 40)}+{max(0, y - 20)}")
+    place_over(w, user32.GetForegroundWindow())
     w.focus_force()
     w.after(8000, lambda: w.winfo_exists() and w.destroy())
 
 
 def main():
+    # clar pe ecranele cu mărire (ex. 175%) și coordonate ca ale ferestrelor
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(2)
+    except (AttributeError, OSError):
+        try:
+            user32.SetProcessDPIAware()
+        except (AttributeError, OSError):
+            pass
     log("pornit")
     threading.Thread(target=_reader, daemon=True).start()
     threading.Thread(target=_hotkeys, daemon=True).start()
