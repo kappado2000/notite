@@ -258,17 +258,18 @@
         padding: 6px; font-size: 14px; overflow-y: auto; overscroll-behavior: contain; }
       .head { position: sticky; top: -6px; background: inherit; z-index: 1;
         display:flex; align-items:center; gap:6px; padding: 6px 8px 8px; font-size: 12px;
-        font-weight: 700; color: #3F8F6B; letter-spacing: .3px; }
+        font-weight: 600; color: #3F8F6B; letter-spacing: .3px;
+        -webkit-text-stroke: 0.35px #0f3b27; paint-order: stroke fill; }
       .item { display:flex; flex-direction:column; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
       .item:hover, .item:focus { background: #E7F2EC; outline: none; }
-      .t { font-weight: 600; }
+      .t { font-weight: 500; }
       .dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:7px; vertical-align:1px; }
       .dot.red { background:#D93025; } .dot.yellow { background:#E8A200; } .dot.green { background:#2E9E5B; } .dot.ignored { background:#9AA0A6; } .s { font-size: 12px; color: #5E6559; }
       .note { padding: 8px 10px; font-size: 13px; color: #5E6559; }
       .item.acc { flex-direction: row; align-items: center; gap: 10px; }
       .acc .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
       .acc .t, .acc .s { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .acc .t { font-weight: 700; font-size: 15px; }
+      .acc .t { font-weight: 500; font-size: 15px; }
       .acc .s { font-weight: 400; font-size: 12px; }
       .acc .dot { margin: 0 2px 0 6px; flex: none; }
       .acc .tfa { flex: none; margin-left: 6px; display: inline-flex; }
@@ -307,7 +308,7 @@
       .toast { position: fixed; top: 16px; right: 16px; width: 340px; background: #fff; color: #22261F;
         border: 1px solid #3F8F6B; border-radius: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.2);
         padding: 12px 14px; font-size: 14px; }
-      .toast b { color: #2b6e50; }
+      .toast b { color: #2b6e50; font-weight: 600; -webkit-text-stroke: 0.3px #0f3b27; }
       .row { display:flex; gap:8px; justify-content:flex-end; margin-top: 10px; }
       button { border: 0; border-radius: 9px; padding: 7px 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
       .pri { background: #3F8F6B; color: #fff; } .sec { background: #EEF1EC; color: #22261F; }
@@ -315,7 +316,8 @@
       :host(.dark) .item:hover, :host(.dark) .item:focus { background: #2b3a31; }
       :host(.dark) .s, :host(.dark) .note { color: #B4BBAE; }
       :host(.dark) .q { border-color: #4b5a50; } :host(.dark) .sep { border-color: #3a4237; }
-      :host(.dark) .sec { background: #30362D; color: #E6E8E1; } :host(.dark) .toast b { color: #8FCFAE; }
+      :host(.dark) .sec { background: #30362D; color: #E6E8E1; } :host(.dark) .toast b { color: #8FCFAE; -webkit-text-stroke-color: #04140c; }
+      :host(.dark) .head { -webkit-text-stroke-color: #04140c; }
       :host(.dark) .fav { background: #2b3a31; color: #8FCFAE; }
     </style>
     <div class="menu" hidden></div>

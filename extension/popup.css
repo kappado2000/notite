@@ -70,7 +70,7 @@ button { font: inherit; cursor: pointer; border: 0; border-radius: 10px; }
 .it { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--border); }
 .it:first-child { border-top: 0; }
 .it .txt { flex: 1; min-width: 0; }
-.it .t { font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.it .t { font-weight: 500; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .it .s { font-size: 12px; font-weight: 400; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .it.match { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .it button { background: none; padding: 4px 6px; font-size: 15px; border-radius: 8px; }
@@ -130,7 +130,7 @@ button.danger { background: #D93025 !important; color: #fff !important; }
 .fav { flex: none; width: 22px; height: 22px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; overflow: hidden; }
 .fav img { width: 20px; height: 20px; }
 .fav.letter { background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 12px; border-radius: 50%; }
-.grp { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-top: 1px solid var(--border); cursor: pointer; font-weight: 600; }
+.grp { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-top: 1px solid var(--border); cursor: pointer; font-weight: 500; }
 .grp:first-child { border-top: 0; }
 .grp:hover, .grp:focus { background: var(--accent-soft); outline: none; }
 .grp.match { background: color-mix(in srgb, var(--accent) 10%, transparent); }
@@ -179,3 +179,13 @@ form.edit textarea { padding: 7px 9px; border: 1px solid var(--border); border-r
 .ccart .mc i { position: absolute; top: 0; width: 10px; height: 10px; border-radius: 50%; }
 .ccart .mc .r { left: 0; background: #eb001b; }
 .ccart .mc .o { right: 0; background: #f79e1b; opacity: .9; }
+
+/* textul verde: contur fin, închis, ca literele să se vadă clar fără bold */
+:root { --green-edge: #0f3b27; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --green-edge: #04140c; } }
+:root[data-theme="dark"] { --green-edge: #04140c; }
+.it .txt.link .t, .chip.details, .tfanow, .link {
+  -webkit-text-stroke: 0.35px var(--green-edge);
+  paint-order: stroke fill;
+}
+.chip.details.on { -webkit-text-stroke: 0; }
