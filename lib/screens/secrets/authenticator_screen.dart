@@ -541,7 +541,11 @@ class _CodeTile extends StatelessWidget {
                     item.displayTitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 16, color: scheme.onSurface),
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w500,
+                      color: scheme.onSurface,
+                    ),
                   ),
                   if (item.username.isNotEmpty) ...[
                     const SizedBox(height: 2),
@@ -550,7 +554,8 @@ class _CodeTile extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 15,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w300,
                         color: scheme.onSurfaceVariant,
                       ),
                     ),
