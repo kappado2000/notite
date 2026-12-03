@@ -243,6 +243,9 @@ class Picker:
         w.protocol("WM_DELETE_WINDOW", self.close)
         place_over(w, hwnd)
         w.lift()
+        # fereastra devine ACTIVĂ (altfel rotița și tastele merg la MEGA)
+        w.update()
+        focus(user32.GetAncestor(w.winfo_id(), 2) or w.winfo_id())
         w.focus_force()
         self.q.focus_set()
 
