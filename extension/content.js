@@ -607,7 +607,11 @@ const HEALTH_TIP = {
       return;
     }
     if (it.dataset.otp) {
-      if (menuFor) setValue(menuFor, it.dataset.otp);
+      // căsuțe separate (câte o cifră): toate, pe rând
+      const group = menuFor && menuFor.maxLength === 1 ? splitOtp() : null;
+      if (group && group.includes(menuFor)) {
+        [...it.dataset.otp].forEach((c, i) => group[i] && setValue(group[i], c));
+      } else if (menuFor) setValue(menuFor, it.dataset.otp);
       hideMenu();
       return;
     }
@@ -928,6 +932,13 @@ const HEALTH_TIP = {
     if (cardOnly) return;
     if (isOtpField(el)) {
       autoOtp(el).then((done) => {
+        if (!done) showOtpMenu(el);
+      });
+      return;
+    }
+    // codul 2FA în căsuțe separate (câte o cifră): meniul cu codul, la clic
+    if (el.maxLength === 1 && splitOtp()?.includes(el)) {
+      autoOtp().then((done) => {
         if (!done) showOtpMenu(el);
       });
       return;

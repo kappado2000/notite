@@ -55,3 +55,7 @@ test('formularul Apple încastrat în icloud.com = același cont', () => {
   assert.equal(accountSite('https://www.icloud.com/'), accountSite('https://idmsa.apple.com/appleauth'));
   assert.notEqual(accountSite('https://ads.exemplu.com/'), accountSite('https://www.icloud.com/'));
 });
+
+test('MEGA: contul de pe mega.io merge pe mega.nz', () => {
+  assert.ok(matches({ url: 'https://mega.io' }, 'https://mega.nz/login'));
+});

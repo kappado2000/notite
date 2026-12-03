@@ -56,6 +56,9 @@ const SAME_ACCOUNT = {
   'me.com': 'apple.com',
   'appleid.com': 'apple.com',
   'gmail.com': 'google.com',
+  // MEGA: site-ul de prezentare e mega.io, logarea pe mega.nz
+  'mega.io': 'mega.nz',
+  'mega.co.nz': 'mega.nz',
 };
 
 export function accountSite(url) {
