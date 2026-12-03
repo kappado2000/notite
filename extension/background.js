@@ -1489,5 +1489,74 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   S.remove([`toast_${tabId}`, `filled_${tabId}`]);
 });
 
+// ------------------------- completare în programele Windows (MEGA Desktop…)
+// Programul „notite_autotype” (instalat cu windows_autotype/install.py)
+// ascultă Ctrl+Alt+P / Ctrl+Alt+O și ne întreabă conturile. Browserul
+// permite legătura DOAR acestei extensii. Răspundem doar cu seiful deschis.
+
+const NATIVE = 'ro.kappado.notite';
+let nativePort = null;
+
+/// Contul se potrivește cu fereastra (titlu / program), ex. „MEGA” în
+/// MEGAsync.exe: numele site-ului sau un cuvânt din titlul contului.
+function windowMatches(i, title, exe) {
+  const hay = `${title} ${exe}`.toLowerCase();
+  const labels = new Set();
+  for (const u of [i.url, ...(i.sites ?? [])]) {
+    const b = baseDomain(u || '');
+    if (b) labels.add(b.split('.')[0]);
+  }
+  for (const w of String(i.title || '').toLowerCase().split(/[^a-z0-9ăâîșț]+/)) {
+    if (w.length >= 3) labels.add(w);
+  }
+  return [...labels].some((l) => l.length >= 3 && hay.includes(l));
+}
+
+async function onNative(msg) {
+  const reply = (o) => nativePort?.postMessage({ rid: msg.rid, ...o });
+  const st = await status();
+  if (!st.unlocked) return reply({ locked: true });
+  const all = (await items()) ?? [];
+  if (msg.type === 'find') {
+    const pool = all.filter((i) =>
+      msg.kind === 'totp' ? (i.totp || '').trim() : i.password,
+    );
+    const hits = pool.filter((i) => windowMatches(i, msg.title || '', msg.exe || ''));
+    const list = (hits.length ? hits : pool)
+      .map((i) => ({ id: i.id, title: i.title || hostOf(i.url), username: i.username || '' }))
+      .sort((a, b) => a.title.localeCompare(b.title, 'ro'));
+    return reply({ items: list, matched: hits.length > 0 });
+  }
+  const i = all.find((x) => x.id === msg.id);
+  if (!i) return reply({ error: 'Nu am găsit contul.' });
+  await touch();
+  if (msg.type === 'creds') {
+    return reply({ username: i.username || '', password: i.password || '' });
+  }
+  if (msg.type === 'totp') {
+    const r = await totpCode(i.totp);
+    return reply(r ? { code: r.code } : { error: 'Cheie 2FA invalidă.' });
+  }
+  return reply({ error: 'Cerere necunoscută.' });
+}
+
+function connectNative() {
+  if (nativePort || !chrome.runtime.connectNative) return;
+  try {
+    nativePort = chrome.runtime.connectNative(NATIVE);
+  } catch {
+    nativePort = null;
+    return;
+  }
+  nativePort.onMessage.addListener((m) => onNative(m).catch(() => {}));
+  nativePort.onDisconnect.addListener(() => {
+    void chrome.runtime.lastError; // programul nu e instalat: nimic de făcut
+    nativePort = null;
+  });
+}
+
+connectNative();
+chrome.runtime.onStartup.addListener(connectNative);
+
 chrome.runtime.onStartup.addListener(updateBadge);
 chrome.runtime.onInstalled.addListener(updateBadge);
