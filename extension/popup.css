@@ -192,7 +192,6 @@ form.edit textarea { padding: 7px 9px; border: 1px solid var(--border); border-r
 
 /* lista de conturi: text negru (deschis pe temă închisă), doar bulina colorată */
 .it .txt.link { color: var(--text); }
-.grp { font-weight: 400; }
 
 /* negru pur pe fundal deschis (contrast mare, fără „ceață”), alb pe tema închisă */
 :root { --ink: #000; }
@@ -203,3 +202,15 @@ form.edit textarea { padding: 7px 9px; border: 1px solid var(--border); border-r
 /* rândul contului are clasa „link” (se deschide site-ul): fără conturul verde
    al linkurilor, care făcea literele să pară în ceață */
 .it .txt.link, .it .txt.link * { -webkit-text-stroke: 0; paint-order: normal; }
+
+/* site cu mai multe conturi: se deosebește de un cont singur
+   (fundal discret, bară colorată în stânga, nume mai gros, număr în bulină) */
+.grp {
+  font-weight: 600; color: var(--ink);
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  border-left: 4px solid var(--accent);
+}
+.grp .gcount { background: var(--accent); color: #fff; font-weight: 700; }
+.grp .garrow { color: var(--ink); }
+.gbody { border-left: 4px solid color-mix(in srgb, var(--accent) 35%, transparent); background: color-mix(in srgb, var(--accent) 3%, transparent); }
+.gbody .it { padding-left: 36px; }
