@@ -12,6 +12,7 @@ import '../../services/recovery_codes.dart';
 import '../../services/totp.dart';
 import '../../utils/format.dart';
 import '../../widgets/pickers.dart';
+import 'password_fix_screen.dart';
 import 'secret_edit_screen.dart';
 import 'share_credentials.dart';
 import 'secret_widgets.dart';
@@ -342,6 +343,23 @@ class SecretDetailScreen extends StatelessWidget {
             for (final f in kept)
               _Field(f.label, f.value, secret: f.secret, copyValue: f.copy),
           ],
+          // parolă puternică nouă: generată, schimbată pe site, apoi salvată
+          // (cea veche trece în istoric)
+          if (item.type == SecretType.login)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: OutlinedButton.icon(
+                icon: const Icon(Icons.casino_outlined),
+                label: Text(
+                  item.pendingPassword.isNotEmpty
+                      ? 'Continuă schimbarea parolei'
+                      : hasPassword
+                      ? 'Schimbă cu o parolă puternică'
+                      : 'Generează o parolă puternică',
+                ),
+                onPressed: () => showPasswordChange(context, item),
+              ),
+            ),
           if (item.totp.isNotEmpty) _TotpField(secret: item.totp),
           if (item.recoveryCodes.trim().isNotEmpty) _RecoveryField(item: item),
           if (item.type == SecretType.wifi && item.username.isNotEmpty)

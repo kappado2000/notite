@@ -222,15 +222,7 @@ class _PasswordFixScreenState extends State<PasswordFixScreen> {
   }
 
   Future<void> _fix(_Issue x) async {
-    final saved = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (_) => ChangeNotifierProvider.value(
-        value: context.read<NotesStore>(),
-        child: _ChangeSheet(item: x.item),
-      ),
-    );
+    final saved = await showPasswordChange(context, x.item);
     if (saved == true && mounted) {
       setState(() {
         _fixedNow++;
@@ -567,6 +559,19 @@ class _IssueCard extends StatelessWidget {
       ? '$n de'
       : '$n';
 }
+
+/// Schimbarea parolei unui cont (din „Conturi de reparat” sau din ecranul
+/// contului); `true` = parola nouă a fost salvată.
+Future<bool?> showPasswordChange(BuildContext context, SecretItem item) =>
+    showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => ChangeNotifierProvider.value(
+        value: context.read<NotesStore>(),
+        child: _ChangeSheet(item: item),
+      ),
+    );
 
 /// Pașii pentru o parolă: parolă nouă generată, pagina de schimbare de pe
 /// site, apoi salvarea în Notițe (cea veche rămâne în istoric).
