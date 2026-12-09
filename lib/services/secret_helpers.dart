@@ -1444,19 +1444,24 @@ const _genericKeywords = {
 };
 
 final _spaces = RegExp(r'\s+');
+final _emailLike = RegExp(r'^[^\s/@:]+@[^\s/@]+\.[^\s/@]+$');
 String _squash(String s) => _norm(s).replaceAll(_spaces, '');
 
 /// Categoria automată a unui cont, după site / nume.
 LoginCategory autoLoginCategory(SecretItem i) {
+  // o adresă de email scrisă în câmpul Site nu e site-ul contului
+  // (ex. „ceva@gmail.com” la Vamă nu-l face cont de email)
+  final url = _emailLike.hasMatch(i.url.trim()) ? '' : i.url;
   final site =
-      recognizeSite(i.url.isNotEmpty ? i.url : i.title) ??
-      (i.url.isNotEmpty ? recognizeSite(i.title) : null);
+      recognizeSite(url.isNotEmpty ? url : i.title) ??
+      (url.isNotEmpty ? recognizeSite(i.title) : null);
   final known = site == null ? null : _siteCategory[site.name];
   if (known != null) return known;
-  // domeniul complet (cu subdomeniu și cale) + numele, fără spații
-  final host = hostOf(i.url);
+  // doar domeniul (cu subdomeniu) + numele, fără spații; calea și
+  // parametrii adresei (ex. „/login?email=…”, „/posta”) nu contează
+  final host = hostOf(url);
   final title = _squash(i.title);
-  final hay = '$host ${_norm(i.url)} $title ${_norm(i.title)}';
+  final hay = '$host $title ${_norm(i.title)}';
   // întâi numele de firme / site-uri, apoi cuvintele generice
   // (ex. „store.epicgames.com” e joc, nu magazin); o singură căutare pe
   // categorie (expresii pregătite o dată), în ordinea categoriilor.

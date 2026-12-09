@@ -25,6 +25,7 @@ import '../../widgets/note_actions.dart';
 import '../../widgets/pin_pad.dart';
 import '../shell.dart';
 import 'password_fix_screen.dart';
+import 'password_generator_sheet.dart';
 import 'password_health_screen.dart';
 import 'pin_setup.dart';
 import 'secret_detail_screen.dart';
@@ -548,6 +549,13 @@ class _SecretsScreenState extends State<SecretsScreen>
     }
   }
 
+  /// Parolă nouă pentru un site: generată și copiată, gata de lipit.
+  Future<void> _generatePassword() async {
+    final p = await showPasswordGenerator(context);
+    if (p == null || !mounted) return;
+    await copyValue(context, p, secret: true, what: 'Parola nouă copiată');
+  }
+
   Future<void> _importCsv() async {
     final store = context.read<NotesStore>();
     final messenger = ScaffoldMessenger.of(context);
@@ -693,6 +701,7 @@ class _SecretsScreenState extends State<SecretsScreen>
           if (_unlocked)
             PopupMenuButton<String>(
               onSelected: (v) {
+                if (v == 'generate') _generatePassword();
                 if (v == 'import') _importCsv();
                 if (v == 'compare') _compareCsv();
                 if (v == 'exportGoogle') _exportGoogle();
@@ -713,6 +722,14 @@ class _SecretsScreenState extends State<SecretsScreen>
                 }
               },
               itemBuilder: (_) => [
+                const PopupMenuItem(
+                  value: 'generate',
+                  child: ListTile(
+                    leading: Icon(Icons.casino_outlined),
+                    title: Text('Generează o parolă'),
+                    subtitle: Text('O copiază, ca s-o lipești pe site'),
+                  ),
+                ),
                 PopupMenuItem(
                   value: 'autolock',
                   child: ListTile(
@@ -1832,9 +1849,63 @@ class SecretTile extends StatelessWidget {
                     builder: (_) => SecretDetailScreen(id: item.id),
                   ),
                 ),
+                // conturi: apăsare lungă → mută în alt grup (Email, Bănci…)
+                onLongPress: item.type == SecretType.login
+                    ? () => moveToCategory(context, item)
+                    : null,
               ),
             ),
       ),
     );
   }
+}
+
+/// Alege grupul unui cont (Email, Rețele sociale…) sau „Automat”.
+Future<void> moveToCategory(BuildContext context, SecretItem item) async {
+  HapticFeedback.mediumImpact();
+  final current = LoginCategory.parse(item.category);
+  final auto = autoLoginCategory(item);
+  final picked = await showModalBottomSheet<String>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (ctx) => SafeArea(
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text(
+                'Mută „${item.displayTitle}” în grupul…',
+                style: Theme.of(ctx).textTheme.titleMedium,
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.auto_awesome_outlined),
+              title: const Text('Automat'),
+              subtitle: Text('Ales de aplicație: ${auto.label}'),
+              trailing: current == null ? const Icon(Icons.check) : null,
+              onTap: () => Navigator.pop(ctx, ''),
+            ),
+            for (final c in LoginCategory.values)
+              ListTile(
+                leading: Icon(c.icon),
+                title: Text(c.label),
+                trailing: current == c ? const Icon(Icons.check) : null,
+                onTap: () => Navigator.pop(ctx, c.name),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+  if (picked == null || picked == item.category || !context.mounted) return;
+  final store = context.read<NotesStore>();
+  await store.saveSecret(item.copy()..category = picked);
+  if (!context.mounted) return;
+  final label = (LoginCategory.parse(picked) ?? auto).label;
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text('Mutat în „$label”')));
 }
