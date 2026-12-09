@@ -996,7 +996,37 @@ class _SecretsScreenState extends State<SecretsScreen>
                                 // avertizările: pe un rând separat, împărțit
                                 // egal; cu cât sunt mai puține, cu atât mai
                                 // explicit titlul (3 → scurt, 1 → complet)
+                                final emails = all
+                                    .where(
+                                      (i) =>
+                                          i.type == SecretType.login &&
+                                          loginCategory(i) ==
+                                              LoginCategory.email,
+                                    )
+                                    .length;
                                 final alerts = [
+                                  // scurtătură: conturile de email, direct
+                                  if (emails > 0)
+                                    (
+                                      icon: Icon(
+                                        LoginCategory.email.icon,
+                                        size: 20,
+                                        color: scheme.primary,
+                                      ),
+                                      count: emails,
+                                      color: scheme.primary,
+                                      labels: const [
+                                        'Email',
+                                        'Email',
+                                        'Conturi de email',
+                                      ],
+                                      tooltip: 'Conturi de email',
+                                      onTap: () => setState(() {
+                                        _favorites = false;
+                                        _type = SecretType.login;
+                                        _category = LoginCategory.email;
+                                      }),
+                                    ),
                                   if (report.problems > 0)
                                     (
                                       icon: Icon(
@@ -1127,10 +1157,13 @@ class _SecretsScreenState extends State<SecretsScreen>
                                               Expanded(
                                                 child: _alertTile(
                                                   icon: a.icon,
-                                                  label: a.labels[3 - n],
+                                                  label:
+                                                      a.labels[n >= 3
+                                                          ? 0
+                                                          : 3 - n],
                                                   count: a.count,
                                                   color: a.color,
-                                                  fontSize: n == 3 ? 12.5 : 14,
+                                                  fontSize: n >= 3 ? 12.5 : 14,
                                                   tooltip: a.tooltip,
                                                   onTap: a.onTap,
                                                 ),
