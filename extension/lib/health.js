@@ -18,6 +18,23 @@ export function isWeak(p) {
   return p.length < 8 || obvious;
 }
 
+/// „Foarte bună” din aplicație (passwordStrength = strong): ca una generată.
+export function isStrong(p) {
+  if (!p || isWeak(p) || p.length < 15) return false;
+  const classes = [/[a-z]/, /[A-Z]/, /\d/, /[^a-zA-Z\d]/].filter((r) => r.test(p)).length;
+  return classes === 4;
+}
+
+/// Aceeași parolă pe mai multe conturi nu e problemă dacă e complexă și
+/// FIECARE cont are 2FA cu autentificator (ca în aplicație).
+export function sharedPasswordIsSafe(group) {
+  return (
+    group.length > 0 &&
+    isStrong(group[0].password) &&
+    group.every((i) => !!(i.totp || '').trim())
+  );
+}
+
 export async function sha1Hex(text) {
   const d = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(text));
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();

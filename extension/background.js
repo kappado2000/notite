@@ -56,7 +56,7 @@ async function clockSkew() {
 async function totpCode(text) {
   return rawTotpCode(text, Date.now() + (await clockSkew()));
 }
-import { healthOf, sha1Hex, pwned, isWeak } from './lib/health.js';
+import { healthOf, sha1Hex, pwned, isWeak, sharedPasswordIsSafe } from './lib/health.js';
 
 /// Blocare automată după atâtea minute fără folosire; 0 = niciodată
 /// (doar la închiderea browserului).
@@ -810,10 +810,15 @@ function fromExtension(sender) {
 /// id → 'red' | 'yellow' | 'green'. Se calculează din parola ACTUALĂ: după
 /// ce o înlocuiești cu una generată, avertizarea dispare singură.
 async function healthMap(list) {
-  const reuse = new Map();
+  const groups = new Map();
   for (const i of list) {
-    if (i.password) reuse.set(i.password, (reuse.get(i.password) ?? 0) + 1);
+    if (!i.password) continue;
+    if (!groups.has(i.password)) groups.set(i.password, []);
+    groups.get(i.password).push(i);
   }
+  // Grupurile „sigure” (parolă complexă + 2FA pe toate) nu contează ca repetate.
+  const reuse = new Map();
+  for (const [p, g] of groups) reuse.set(p, sharedPasswordIsSafe(g) ? 1 : g.length);
   const { breaches = {} } = await getS('breaches');
   const out = new Map();
   for (const i of list) {

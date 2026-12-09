@@ -122,11 +122,21 @@ class PasswordReport {
       logins
           .where((i) => passwordStrength(i.password) == Strength.weak)
           .toList(),
-      byPassword.values.where((g) => g.length > 1).toList(),
+      byPassword.values
+          .where((g) => g.length > 1 && !sharedPasswordIsSafe(g))
+          .toList(),
       logins.where((i) => i.passwordChangedAt.isBefore(yearAgo)).toList(),
     );
   }
 }
+
+/// Conturi legate între ele care împart aceeași parolă, dar parola e
+/// complexă (ca una generată: „Foarte bună”) și FIECARE cont are 2FA cu
+/// autentificator: nu se mai semnalează ca „parolă repetată”.
+bool sharedPasswordIsSafe(List<SecretItem> group) =>
+    group.isNotEmpty &&
+    passwordStrength(group.first.password) == Strength.strong &&
+    group.every((i) => i.totp.trim().isNotEmpty);
 
 /// Cont din rețeaua de acasă (router, NAS, imprimantă): nu e pe internet,
 /// deci nu se numără la riscuri.
