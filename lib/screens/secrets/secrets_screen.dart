@@ -1015,11 +1015,7 @@ class _SecretsScreenState extends State<SecretsScreen>
                                       ),
                                       count: emails,
                                       color: scheme.primary,
-                                      labels: const [
-                                        'Email',
-                                        'Email',
-                                        'Conturi de email',
-                                      ],
+                                      labels: const ['Email', 'Email', 'Email'],
                                       tooltip: 'Conturi de email',
                                       onTap: () => setState(() {
                                         _favorites = false;
