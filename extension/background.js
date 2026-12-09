@@ -56,7 +56,7 @@ async function clockSkew() {
 async function totpCode(text) {
   return rawTotpCode(text, Date.now() + (await clockSkew()));
 }
-import { healthOf, sha1Hex, pwned, isWeak, sharedPasswordIsSafe } from './lib/health.js';
+import { healthOf, sha1Hex, pwned, isWeak, isStrong, sharedPasswordIsSafe } from './lib/health.js';
 
 /// Blocare automată după atâtea minute fără folosire; 0 = niciodată
 /// (doar la închiderea browserului).
@@ -847,7 +847,22 @@ function yellowWhy(list, hm) {
     const more = others.length > 4 ? ` și încă ${others.length - 4}` : '';
     const parts = [];
     if (isWeak(i.password)) parts.push('Slabă: prea scurtă sau ușor de ghicit');
-    if (others.length) parts.push(`Aceeași parolă ca la: ${names.join(', ')}${more}`);
+    if (others.length) {
+      parts.push(`Aceeași parolă ca la: ${names.join(', ')}${more}`);
+      // De ce nu se aplică excepția „parolă complexă + 2FA pe toate”
+      if (!isWeak(i.password) && !isStrong(i.password)) {
+        parts.push(
+          'Nu e destul de complexă pentru excepție: trebuie min. 15 caractere, cu litere mici, mari, cifre și simboluri',
+        );
+      }
+      const no2fa = [i, ...others].filter((o) => !(o.totp || '').trim());
+      if (no2fa.length) {
+        const n = no2fa
+          .slice(0, 4)
+          .map((o) => `${o.title || hostOf(o.url) || 'fără nume'}${o.username ? ` (${o.username})` : ''}`);
+        parts.push(`Fără autentificator 2FA la: ${n.join(', ')}${no2fa.length > 4 ? ' …' : ''}`);
+      }
+    }
     out.set(i.id, parts.join('. '));
   }
   return out;
