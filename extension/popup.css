@@ -70,8 +70,8 @@ button { font: inherit; cursor: pointer; border: 0; border-radius: 10px; }
 .it { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--border); }
 .it:first-child { border-top: 0; }
 .it .txt { flex: 1; min-width: 0; }
-.it .t { font-weight: 400; font-size: 14px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.it .s { font-size: 11px; font-weight: 300; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.it .t { font-weight: 500; font-size: 14px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.it .s { font-size: 12px; font-weight: 400; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .it.match { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .it button { background: none; padding: 4px 6px; font-size: 15px; border-radius: 8px; }
 .it button:hover { background: var(--accent-soft); }
@@ -193,3 +193,9 @@ form.edit textarea { padding: 7px 9px; border: 1px solid var(--border); border-r
 /* lista de conturi: text negru (deschis pe temă închisă), doar bulina colorată */
 .it .txt.link { color: var(--text); }
 .grp { font-weight: 400; }
+
+/* negru pur pe fundal deschis (contrast mare, fără „ceață”), alb pe tema închisă */
+:root { --ink: #000; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --ink: #F2F4EE; } }
+:root[data-theme="dark"] { --ink: #F2F4EE; }
+.it .t, .it .s { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
