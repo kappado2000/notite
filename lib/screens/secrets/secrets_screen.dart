@@ -967,7 +967,11 @@ class _SecretsScreenState extends State<SecretsScreen>
                     child: child,
                   ),
                 ),
-                child: context.watch<AppSettings>().secretsHeaderHidden
+                // la căutare dispar singure: cu tastatura deschisă rămâne
+                // tot spațiul pentru rezultate
+                child:
+                    context.watch<AppSettings>().secretsHeaderHidden ||
+                        _searchOpen
                     ? const SizedBox(
                         key: ValueKey('ascuns'),
                         width: double.infinity,
