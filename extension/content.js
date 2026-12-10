@@ -447,7 +447,12 @@
   // vizibil (pagina s-a schimbat după logare) sau la Esc
   setInterval(() => {
     if (menu.hidden || !menuFor) return;
-    if (!menuFor.isConnected || !visible(menuFor)) hideMenu();
+    if (!menuFor.isConnected || !visible(menuFor)) {
+      const replaced = !menuFor.isConnected;
+      hideMenu();
+      // pagina a înlocuit căsuța și cea nouă e deja selectată
+      if (replaced) maybeShow(document.activeElement);
+    }
   }, 400);
   document.addEventListener(
     'focusout',
@@ -977,14 +982,32 @@ const HEALTH_TIP = {
       maybeShow(e.target);
       return;
     }
-    if (menuFor && e.target !== menuFor) hideMenu();
+    // eticheta căsuței (la unele site-uri stă PESTE ea) nu închide panoul
+    const around =
+      e.target === menuFor ||
+      [...(menuFor?.labels ?? [])].some((l) => l.contains(e.target)) ||
+      (e.target instanceof Element &&
+        e.target !== document.body &&
+        e.target.contains(menuFor) &&
+        e.target.getBoundingClientRect().height < 160);
+    if (menuFor && !around) hideMenu();
   }, true);
-  // derularea paginii ascunde panoul; derularea ÎN panou (lista lungă), nu
+  // la derulare panoul se mută odată cu căsuța (unele site-uri derulează
+  // singure imediat ce o selectezi — nu are voie să dispară); se ascunde doar
+  // dacă iese căsuța din ecran. Derularea ÎN panou (lista lungă) nu contează.
+  let scrollFrame = 0;
   addEventListener(
     'scroll',
     (e) => {
       if (e.target === host || host.contains(e.target)) return;
-      hideMenu();
+      if (menu.hidden || !menuFor || scrollFrame) return;
+      scrollFrame = requestAnimationFrame(() => {
+        scrollFrame = 0;
+        if (menu.hidden || !menuFor) return;
+        const r = menuFor.getBoundingClientRect();
+        if (r.bottom < 0 || r.top > innerHeight) hideMenu();
+        else place(menuFor);
+      });
     },
     true,
   );
