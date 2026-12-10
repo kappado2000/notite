@@ -113,6 +113,30 @@
     el.autocomplete === 'new-password' ||
     /\bnew|nou[aă]?\b|noua|confirm|repet|again|retype|din nou|verify/.test(hints(el));
 
+  /// Căsuțele în care merge o parolă generată: cea nouă ȘI confirmarea, nu
+  /// cea actuală. Pe multe site-uri doar „Confirmă parola” spune ce e;
+  /// căsuța dinaintea ei se numește simplu „Parolă”.
+  function generatorTargets(pws) {
+    const isCurrent = (p) =>
+      p.autocomplete === 'current-password' ||
+      /current|actual|curent|\bold|vech|existing/.test(hints(p));
+    const isConfirm = (p) =>
+      /confirm|repet|again|retype|re-?enter|din nou|reintrod|verify/.test(hints(p));
+    const free = pws.filter((p) => !isCurrent(p));
+    // parola actuală e recunoscută: toate celelalte sunt „noi”
+    if (free.length && free.length < pws.length) return free;
+    const fresh = pws.filter(isNewPassword);
+    if (fresh.length) {
+      let from = pws.indexOf(fresh[0]);
+      // doar confirmarea e recunoscută: și căsuța de dinaintea ei
+      if (fresh.every(isConfirm) && from > 0) from -= 1;
+      return pws.slice(from);
+    }
+    // trei căsuțe fără nume: actuală, nouă, confirmare
+    if (pws.length >= 3) return pws.slice(1);
+    return pws.filter((p) => !p.value || pws.length === 1);
+  }
+
   const passwordFields = (root = document) =>
     [...root.querySelectorAll('input')].filter(
       (el) => isPasswordField(el) && visible(el),
@@ -624,11 +648,8 @@ const HEALTH_TIP = {
     }
     if (it.dataset.gen) {
       const pws = passwordFields(menuFor?.form ?? document);
-      // schimbare de parolă: doar câmpurile „nouă” / „confirmă”, nu cea actuală
-      const fresh = pws.filter(isNewPassword);
-      const targets = fresh.length
-        ? fresh
-        : pws.filter((p) => !p.value || pws.length === 1);
+      // schimbare de parolă: câmpurile „nouă” și „confirmă”, nu cea actuală
+      const targets = generatorTargets(pws);
       // lungimea maximă cerută de site (altfel site-ul o taie pe tăcute)
       const max = Math.min(
         18,
