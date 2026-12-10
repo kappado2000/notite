@@ -62,6 +62,28 @@
 
   // ------------------------------------------------------ câmpuri
 
+  // Unele site-uri (ex. HBO Max) pun căsuțele în „shadow DOM”, pe care
+  // querySelector nu îl vede: căutăm și acolo.
+  function deepAll(root, selector) {
+    const out = [];
+    const walk = (node) => {
+      for (const el of node.querySelectorAll('*')) {
+        if (el.matches(selector)) out.push(el);
+        if (el.shadowRoot) walk(el.shadowRoot);
+      }
+    };
+    if (root.shadowRoot) walk(root.shadowRoot);
+    walk(root);
+    return out;
+  }
+  /// Elementul real atins (în afara shadow DOM se vede doar „gazda” lui).
+  const realTarget = (e) => e.composedPath()[0] ?? e.target;
+  const deepActive = () => {
+    let a = document.activeElement;
+    while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement;
+    return a;
+  };
+
   // „vizibil” = un om îl poate vedea și folosi. Google (și alții) pun pe
   // pagina cu emailul și un câmp de parolă ascuns (aria-hidden, în afara
   // ecranului, transparent) — acela nu contează.
@@ -99,7 +121,7 @@
 
   /// Un câmp care e sigur utilizatorul / emailul (după nume sau tip).
   function clearUserField(scope) {
-    return [...(scope ?? document).querySelectorAll(USER_SEL)].find(
+    return deepAll(scope ?? document, USER_SEL).find(
       (el) =>
         visible(el) &&
         el.value &&
@@ -138,7 +160,7 @@
   }
 
   const passwordFields = (root = document) =>
-    [...root.querySelectorAll('input')].filter(
+    deepAll(root, 'input').filter(
       (el) => isPasswordField(el) && visible(el),
     );
 
@@ -148,15 +170,20 @@
   /// Câmpul de utilizator dinaintea parolei (în același formular).
   function userFieldFor(pw) {
     const scope = pw.form ?? pw.closest('form,div,section,main') ?? document;
-    const all = [...scope.querySelectorAll(`${USER_SEL},input[type="password"]`)];
+    let all = deepAll(scope, `${USER_SEL},input[type="password"]`);
+    // utilizatorul și parola în componente separate: căutăm în toată pagina
+    if (all.length < 2) {
+      all = deepAll(document, `${USER_SEL},input[type="password"]`);
+    }
     const idx = all.indexOf(pw);
     for (let i = idx - 1; i >= 0; i--) {
       const el = all[i];
       if (!isPasswordField(el) && visible(el)) return el;
     }
-    const ac = scope.querySelector(
+    const ac = deepAll(
+      scope,
       'input[autocomplete="username"],input[autocomplete="email"],input[name*="user" i],input[name*="mail" i],input[id*="user" i],input[id*="mail" i]',
-    );
+    )[0];
     return ac && visible(ac) ? ac : null;
   }
 
@@ -215,8 +242,8 @@
     el.focus();
     if (setter) setter.call(el, value);
     else el.value = value;
-    el.dispatchEvent(new Event('input', { bubbles: true }));
-    el.dispatchEvent(new Event('change', { bubbles: true }));
+    el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
   }
 
   /// [target] = câmpul în care ai dat clic (dacă e unul de utilizator, emailul
@@ -226,7 +253,7 @@
     const current = all.filter((p) => !isNewPassword(p));
     const pws = current.length ? current : all.slice(0, 1);
     const pw =
-      pws.find((p) => p === target || p === document.activeElement) ?? pws[0];
+      pws.find((p) => p === target || p === deepActive()) ?? pws[0];
     const userTarget =
       target && !isPasswordField(target) && visible(target) ? target : null;
     if (pw) {
@@ -237,7 +264,7 @@
       if (username) setValue(userTarget, username);
     } else {
       // pasul cu utilizatorul (ex. Google, Microsoft)
-      const u = [...document.querySelectorAll(USER_SEL)].find(visible);
+      const u = deepAll(document, USER_SEL).find(visible);
       if (u && username) setValue(u, username);
     }
   }
@@ -451,15 +478,15 @@
       const replaced = !menuFor.isConnected;
       hideMenu();
       // pagina a înlocuit căsuța și cea nouă e deja selectată
-      if (replaced) maybeShow(document.activeElement);
+      if (replaced) maybeShow(deepActive());
     }
   }, 400);
   document.addEventListener(
     'focusout',
     (e) => {
-      const f = e.target;
+      const f = realTarget(e);
       setTimeout(() => {
-        const a = document.activeElement;
+        const a = deepActive();
         if (menuFor === f && a !== f && a !== host && !host.contains(a)) hideMenu();
       }, 150);
     },
@@ -697,7 +724,7 @@ const HEALTH_TIP = {
 
   /// Căsuțe separate pentru cifre (6 sau 8 câmpuri de câte un caracter).
   function splitOtp() {
-    const boxes = [...document.querySelectorAll('input')].filter(
+    const boxes = deepAll(document, 'input').filter(
       (el) => el.maxLength === 1 && /^(text|tel|number|)$/.test(el.type) && usable(el),
     );
     if (boxes.length < 6) return null;
@@ -716,7 +743,7 @@ const HEALTH_TIP = {
 
   function otpTargets(focused) {
     if (focused && isOtpField(focused) && usable(focused)) return [focused];
-    const one = [...document.querySelectorAll('input')].find((el) => isOtpField(el) && usable(el));
+    const one = deepAll(document, 'input').find((el) => isOtpField(el) && usable(el));
     return one ? [one] : splitOtp();
   }
 
@@ -901,8 +928,8 @@ const HEALTH_TIP = {
       );
       if (!opt) return;
       el.value = opt.value;
-      el.dispatchEvent(new Event('input', { bubbles: true }));
-      el.dispatchEvent(new Event('change', { bubbles: true }));
+      el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
       return;
     }
     setValue(el, wanted[0]);
@@ -919,7 +946,7 @@ const HEALTH_TIP = {
       fillCardInner(d);
     } finally {
       hideMenu();
-      const csc = [...document.querySelectorAll('input')].find(
+      const csc = deepAll(document, 'input').find(
         (el) => ccKind(el) === 'csc' && visible(el) && !el.disabled,
       );
       csc?.focus();
@@ -930,7 +957,7 @@ const HEALTH_TIP = {
   function fillCardInner(d) {
     const yy = d.year.slice(-2);
     const mm = d.month;
-    for (const el of document.querySelectorAll('input,select')) {
+    for (const el of deepAll(document, 'input,select')) {
       if (el.disabled || el.readOnly || !visible(el)) continue;
       const k = ccKind(el);
       if (k === 'number') setValue(el, d.number);
@@ -974,30 +1001,31 @@ const HEALTH_TIP = {
     if (isPw || isUser) showMenu(el);
   }
 
-  document.addEventListener('focusin', (e) => maybeShow(e.target), true);
+  document.addEventListener('focusin', (e) => maybeShow(realTarget(e)), true);
   // căsuța selectată de pagină ÎNAINTE să pornească scriptul (ex. parola la
   // Google): n-a mai venit „focusin”, deci o verificăm noi
   for (const delay of [300, 1500]) {
     setTimeout(() => {
-      const a = document.activeElement;
+      const a = deepActive();
       if (menu.hidden && a instanceof HTMLInputElement) maybeShow(a);
     }, delay);
   }
   document.addEventListener('click', (e) => {
     if (host.contains(e.target) || e.target === host) return;
+    const t = realTarget(e);
     // clic din nou în câmpul deja selectat: panoul reapare
-    if (e.target instanceof HTMLInputElement && menu.hidden) {
-      maybeShow(e.target);
+    if (t instanceof HTMLInputElement && menu.hidden) {
+      maybeShow(t);
       return;
     }
     // eticheta căsuței (la unele site-uri stă PESTE ea) nu închide panoul
     const around =
-      e.target === menuFor ||
-      [...(menuFor?.labels ?? [])].some((l) => l.contains(e.target)) ||
-      (e.target instanceof Element &&
-        e.target !== document.body &&
-        e.target.contains(menuFor) &&
-        e.target.getBoundingClientRect().height < 160);
+      t === menuFor ||
+      [...(menuFor?.labels ?? [])].some((l) => l.contains(t)) ||
+      (t instanceof Element &&
+        t !== document.body &&
+        t.contains(menuFor) &&
+        t.getBoundingClientRect().height < 160);
     if (menuFor && !around) hideMenu();
   }, true);
   // la derulare panoul se mută odată cu căsuța (unele site-uri derulează
@@ -1027,7 +1055,7 @@ const HEALTH_TIP = {
     const pws = passwordFields(scope ?? document).filter((p) => p.value);
     if (!pws.length) {
       // pas intermediar: doar utilizatorul (ex. Google)
-      const u = [...(scope ?? document).querySelectorAll(USER_SEL)].find(
+      const u = deepAll(scope ?? document, USER_SEL).find(
         (el) => visible(el) && el.value && /mail|user|login|identifier|phone/i.test(`${el.name} ${el.id} ${el.autocomplete} ${el.type}`),
       );
       if (u) send({ type: 'usernameStep', username: u.value.trim() });
@@ -1054,7 +1082,13 @@ const HEALTH_TIP = {
   document.addEventListener(
     'click',
     (e) => {
-      const b = e.target.closest?.('button,input[type="submit"],input[type="button"],[role="button"],a');
+      const b = e
+        .composedPath()
+        .find(
+          (n) =>
+            n instanceof Element &&
+            n.matches('button,input[type="submit"],input[type="button"],[role="button"],a'),
+        );
       if (!b) return;
       const label = `${b.innerText || b.value || ''} ${b.id} ${b.name || ''}`.toLowerCase();
       const isSubmit = b.type === 'submit' || /log ?in|sign ?in|sign ?up|conect|autentific|intr[ăa]|înregistr|inregistr|creeaz|register|continu|next|următor|urmator|salveaz|save|submit|trimite/.test(label);
@@ -1065,8 +1099,9 @@ const HEALTH_TIP = {
   document.addEventListener(
     'keydown',
     (e) => {
-      if (e.key === 'Enter' && e.target instanceof HTMLInputElement) {
-        capture(e.target.form ?? document);
+      const t = realTarget(e);
+      if (e.key === 'Enter' && t instanceof HTMLInputElement) {
+        capture(t.form ?? document);
       }
     },
     true,

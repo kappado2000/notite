@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><title>Schimbă parola</title>
+<!-- Câmpuri în shadow DOM, ca pe HBO Max. -->
+<h1>Modifică parola</h1><div id="a"></div><div id="b"></div><div id="c"></div>
+<script>
+  const add = (id, html) => {
+    document.getElementById(id).attachShadow({ mode: 'open' }).innerHTML = html;
+  };
+  add('a', '<label>Parola actuală<input type="password" name="currentPassword" autocomplete="current-password"></label>');
+  add('b', '<label>Parola nouă<input type="password" name="password" autocomplete="new-password"></label>');
+  add('c', '<button type="button">Salvează</button>');
+</script>
