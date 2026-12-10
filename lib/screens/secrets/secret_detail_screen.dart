@@ -307,6 +307,15 @@ class SecretDetailScreen extends StatelessWidget {
             ),
           ),
           if (expires != null) _ExpiryBanner(item: item, date: expires),
+          if (item.type == SecretType.card && item.cancelled)
+            Card(
+              margin: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+              color: Theme.of(context).colorScheme.surfaceContainerHighest,
+              child: const ListTile(
+                leading: Icon(Icons.block),
+                title: Text('Card anulat'),
+              ),
+            ),
           for (final f in fields) ...[
             _Field(
               f.label,

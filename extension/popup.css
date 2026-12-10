@@ -214,3 +214,8 @@ form.edit textarea { padding: 7px 9px; border: 1px solid var(--border); border-r
 .grp .garrow { color: var(--ink); }
 .gbody { border-left: 4px solid color-mix(in srgb, var(--accent) 35%, transparent); background: color-mix(in srgb, var(--accent) 3%, transparent); }
 .gbody .it { padding-left: 36px; }
+
+/* card anulat / expirat: gri */
+.xsec .it.dead { background: color-mix(in srgb, #8a8a8a 18%, transparent); }
+.xsec .it.dead .ccart { filter: grayscale(1); opacity: .55; }
+.xsec .it.dead .t, .xsec .it.dead .s { color: var(--muted); }

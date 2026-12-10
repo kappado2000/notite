@@ -132,6 +132,7 @@ class SecretItem {
     this.cardExpiry = '',
     this.cardCvv = '',
     this.cardPin = '',
+    this.cancelled = false,
     this.wifiSecurity = 'WPA',
     this.wifiHidden = false,
     this.holder = '',
@@ -197,6 +198,9 @@ class SecretItem {
   String cardExpiry;
   String cardCvv;
   String cardPin;
+
+  /// Card anulat (bifat de user): rămâne salvat, dar la coada listei.
+  bool cancelled;
 
   // Wi-Fi: WPA, WEP sau nopass.
   String wifiSecurity;
@@ -278,6 +282,7 @@ class SecretItem {
   String get subtitle => switch (type) {
     SecretType.login => username.isNotEmpty ? username : url,
     SecretType.card => [
+      if (cancelled) 'ANULAT' else if (isExpired) 'EXPIRAT',
       if (last4.isNotEmpty) '•••• $last4',
       if (cardExpiry.isNotEmpty) cardExpiry,
     ].join('  ·  '),
@@ -312,11 +317,22 @@ class SecretItem {
   /// Data de la care intrarea „expiră”: cardul (ultima zi a lunii),
   /// actul, sau reînnoirea abonamentului. Folosită pentru mementouri.
   DateTime? get expiresOn => switch (type) {
-    SecretType.card => cardExpiryDate,
+    SecretType.card => cancelled ? null : cardExpiryDate,
     SecretType.identity => expiryDate,
     SecretType.subscription => renewalDate,
     _ => null,
   };
+
+  /// Cardul a trecut de ultima zi a lunii de expirare.
+  bool get isExpired {
+    final d = type == SecretType.card ? cardExpiryDate : null;
+    if (d == null) return false;
+    final n = DateTime.now();
+    return d.isBefore(DateTime(n.year, n.month, n.day));
+  }
+
+  /// Card care nu mai poate fi folosit (anulat sau expirat).
+  bool get isDeadCard => type == SecretType.card && (cancelled || isExpired);
 
   DateTime? get cardExpiryDate {
     final m = RegExp(r'^(\d{2})\s*/\s*(\d{2,4})$')
@@ -367,6 +383,7 @@ class SecretItem {
     'cardHolder': cardHolder,
     'cardNumber': cardNumber,
     'cardExpiry': cardExpiry,
+    'cancelled': cancelled,
     'cardCvv': cardCvv,
     'cardPin': cardPin,
     'wifiSecurity': wifiSecurity,
@@ -430,6 +447,7 @@ class SecretItem {
       cardHolder: s('cardHolder'),
       cardNumber: s('cardNumber'),
       cardExpiry: s('cardExpiry'),
+      cancelled: (m['cancelled'] as bool?) ?? false,
       cardCvv: s('cardCvv'),
       cardPin: s('cardPin'),
       wifiSecurity: (m['wifiSecurity'] as String?) ?? 'WPA',

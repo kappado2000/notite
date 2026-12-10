@@ -69,6 +69,8 @@ function renderExtras() {
     );
     const s = document.createElement('summary');
     s.textContent = `${label} (${items.length})`;
+    // cardurile anulate / expirate trec la coadă
+    items.sort((a, b) => Number(!!deadCard(a)) - Number(!!deadCard(b)));
     d.append(s, ...items.map(extraRow));
     parts.push(d);
   }
@@ -127,9 +129,20 @@ function cardArt(e) {
   return art;
 }
 
+/// 'anulat' / 'expirat' pentru un card care nu mai poate fi folosit.
+function deadCard(e) {
+  if (e.type !== 'card') return '';
+  if (e.cancelled) return 'anulat';
+  const m = String(e.expiry || '').match(/^(\d{1,2})\s*\/\s*(\d{2}|\d{4})$/);
+  if (!m) return '';
+  const y = m[2].length === 2 ? 2000 + Number(m[2]) : Number(m[2]);
+  return new Date(y, Number(m[1]), 1) <= new Date() ? 'expirat' : '';
+}
+
 function extraRow(e) {
   const row = document.createElement('div');
-  row.className = 'it';
+  const dead = deadCard(e);
+  row.className = dead ? 'it dead' : 'it';
   if (e.type === 'card') row.append(cardArt(e));
   const txt = document.createElement('div');
   txt.className = 'txt';
@@ -140,7 +153,7 @@ function extraRow(e) {
   s.className = 's';
   const sub =
     e.type === 'card'
-      ? [`${e.brand} •••• ${e.last4}`, e.expiry && `exp. ${e.expiry}`, e.holder]
+      ? [dead.toUpperCase(), `${e.brand} •••• ${e.last4}`, e.expiry && `exp. ${e.expiry}`, e.holder]
       : e.type === 'bank'
         ? [e.ibanShort, e.bankName, e.holder]
         : [e.ssid, e.security === 'nopass' ? 'fără parolă' : e.security];

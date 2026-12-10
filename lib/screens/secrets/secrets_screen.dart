@@ -945,7 +945,12 @@ class _SecretsScreenState extends State<SecretsScreen>
     final items = store.searchSecrets(_query, scoped);
     final grouped = _type == null && !_favorites && _query.trim().isEmpty;
     // fără căutare: alfabetic; cu căutare: ordinea potrivirilor
-    final shownItems = _query.trim().isEmpty ? _alphabetical(items) : items;
+    final shownItems = _query.trim().isEmpty
+        ? _alphabetical(items)
+        : [
+            ...items.where((i) => !i.isDeadCard),
+            ...items.where((i) => i.isDeadCard),
+          ];
     final report = PasswordReport.of(all);
 
     // pe ecrane late conținutul nu se întinde pe tot monitorul
@@ -1315,6 +1320,8 @@ class _SecretsScreenState extends State<SecretsScreen>
   static List<SecretItem> _alphabetical(Iterable<SecretItem> items) {
     String key(SecretItem i) => NotesStore.foldText(i.displayTitle.trim());
     return [...items]..sort((a, b) {
+      // cardurile anulate / expirate trec la coadă
+      if (a.isDeadCard != b.isDeadCard) return a.isDeadCard ? 1 : -1;
       final c = key(a).compareTo(key(b));
       return c != 0 ? c : a.displayTitle.compareTo(b.displayTitle);
     });
@@ -1801,8 +1808,14 @@ class SecretTile extends StatelessWidget {
       SecretType.note => (item.notes, 'Nota copiată', true),
     };
     final tint = secretTint(context, item.type);
+    final dead = item.isDeadCard;
     return Material(
-      color: plain ? Colors.transparent : tint.surface(context),
+      // card anulat / expirat: fundal gri, scris șters
+      color: dead
+          ? scheme.surfaceContainerHighest
+          : plain
+          ? Colors.transparent
+          : tint.surface(context),
       child: Container(
         decoration: plain
             ? null
@@ -1814,7 +1827,10 @@ class SecretTile extends StatelessWidget {
         child:
             (plain ? (Widget w) => w : (Widget w) => tint.themed(context, w))(
               ListTile(
-                leading: SecretAvatar(item: item),
+                leading: dead
+                    ? Opacity(opacity: 0.4, child: SecretAvatar(item: item))
+                    : SecretAvatar(item: item),
+                textColor: dead ? scheme.onSurfaceVariant : null,
                 title: Row(
                   children: [
                     Flexible(

@@ -759,6 +759,7 @@ function publicExtra(i) {
       last4: d.slice(-4),
       holder: i.cardHolder || '',
       expiry: i.cardExpiry || '',
+      cancelled: !!i.cancelled,
       hasCvv: !!i.cardCvv,
       hasPin: !!i.cardPin,
     };

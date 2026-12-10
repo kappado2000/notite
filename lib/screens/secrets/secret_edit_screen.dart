@@ -783,6 +783,13 @@ class _SecretEditScreenState extends State<SecretEditScreen> {
     ],
     SecretType.card => [
       _readButton(),
+      CheckboxListTile(
+        contentPadding: EdgeInsets.zero,
+        value: _i.cancelled,
+        onChanged: (v) => setState(() => _i.cancelled = v ?? false),
+        title: const Text('Card anulat'),
+        subtitle: const Text('Trece la coada listei, fără mementouri'),
+      ),
       _text(
         'cardHolder',
         'Titular',

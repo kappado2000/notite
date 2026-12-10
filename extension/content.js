@@ -837,7 +837,7 @@ const HEALTH_TIP = {
       if (!o || key(c) > key(o) || (key(c) === key(o) && named(c) > named(o))) best.set(k, c);
     }
     return [...best.values()]
-      .map((c) => ({ ...c, expired: cardExpired(c.expiry) }))
+      .map((c) => ({ ...c, expired: !!c.cancelled || cardExpired(c.expiry) }))
       .sort((a, b) => Number(a.expired) - Number(b.expired));
   }
 
@@ -857,7 +857,7 @@ const HEALTH_TIP = {
         cards
           .map(
             (c) =>
-              `<div class="item acc${c.expired ? ' expired' : ''}" tabindex="0" data-card="${esc(c.id)}">${cardArt(c)}<span class="txt"><span class="t">${esc(c.title)}</span><span class="s">${esc(`${c.brand} ••${c.last4}${c.expiry ? ` • ${c.expiry}` : ''}`)}${c.expired ? ' · <b class="exp">expirat</b>' : ''}</span></span></div>`,
+              `<div class="item acc${c.expired ? ' expired' : ''}" tabindex="0" data-card="${esc(c.id)}">${cardArt(c)}<span class="txt"><span class="t">${esc(c.title)}</span><span class="s">${esc(`${c.brand} ••${c.last4}${c.expiry ? ` • ${c.expiry}` : ''}`)}${c.expired ? ` · <b class="exp">${c.cancelled ? 'anulat' : 'expirat'}</b>` : ''}</span></span></div>`,
           )
           .join('');
     }
