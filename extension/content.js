@@ -975,6 +975,14 @@ const HEALTH_TIP = {
   }
 
   document.addEventListener('focusin', (e) => maybeShow(e.target), true);
+  // căsuța selectată de pagină ÎNAINTE să pornească scriptul (ex. parola la
+  // Google): n-a mai venit „focusin”, deci o verificăm noi
+  for (const delay of [300, 1500]) {
+    setTimeout(() => {
+      const a = document.activeElement;
+      if (menu.hidden && a instanceof HTMLInputElement) maybeShow(a);
+    }, delay);
+  }
   document.addEventListener('click', (e) => {
     if (host.contains(e.target) || e.target === host) return;
     // clic din nou în câmpul deja selectat: panoul reapare
