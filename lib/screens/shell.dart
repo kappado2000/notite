@@ -54,9 +54,20 @@ class ShellController extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool _expanded = false;
+
+  /// Notița ocupă toată fereastra (fără meniu și listă).
+  bool get fullscreen => _expanded && index == 1 && noteId != null;
+
+  void toggleFullscreen() {
+    _expanded = !_expanded;
+    notifyListeners();
+  }
+
   void closeNote() {
     if (noteId == null) return;
     noteId = null;
+    _expanded = false;
     notifyListeners();
   }
 }
@@ -115,33 +126,41 @@ class _AppShellState extends State<AppShell> {
             return Scaffold(
               body: Row(
                 children: [
-                  if (roomy)
-                    const Sidebar()
-                  else
-                    NavigationRail(
-                      selectedIndex: shell.index,
-                      onDestinationSelected: (i) =>
-                          i == 1 ? shell.openNotes(shell.view) : shell.go(i),
-                      leading: const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 16),
-                        child: Column(
-                          children: [
-                            AppLogo(),
-                            SizedBox(height: 18),
-                            NewMenuButton(compact: true),
-                          ],
-                        ),
-                      ),
-                      destinations: [
-                        for (final (icon, selected, label) in _destinations)
-                          NavigationRailDestination(
-                            icon: Icon(icon),
-                            selectedIcon: Icon(selected),
-                            label: Text(label),
+                  // ascunse, nu scoase: notița rămâne cu cursorul ei
+                  Offstage(
+                    offstage: shell.fullscreen,
+                    child: roomy
+                        ? const Sidebar()
+                        : NavigationRail(
+                            selectedIndex: shell.index,
+                            onDestinationSelected: (i) => i == 1
+                                ? shell.openNotes(shell.view)
+                                : shell.go(i),
+                            leading: const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 16),
+                              child: Column(
+                                children: [
+                                  AppLogo(),
+                                  SizedBox(height: 18),
+                                  NewMenuButton(compact: true),
+                                ],
+                              ),
+                            ),
+                            destinations: [
+                              for (final (icon, selected, label)
+                                  in _destinations)
+                                NavigationRailDestination(
+                                  icon: Icon(icon),
+                                  selectedIcon: Icon(selected),
+                                  label: Text(label),
+                                ),
+                            ],
                           ),
-                      ],
-                    ),
-                  const VerticalDivider(width: 1),
+                  ),
+                  Visibility(
+                    visible: !shell.fullscreen,
+                    child: const VerticalDivider(width: 1),
+                  ),
                   Expanded(child: body),
                 ],
               ),

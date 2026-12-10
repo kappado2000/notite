@@ -55,6 +55,17 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Notițele la care ai spus „Ignoră” la datele sensibile.
+  bool sensitiveIgnored(String noteId) =>
+      (_box.get('sensitiveIgnored') as List?)?.contains(noteId) ?? false;
+  void ignoreSensitive(String noteId) {
+    _box.put('sensitiveIgnored', [
+      ...?(_box.get('sensitiveIgnored') as List?),
+      noteId,
+    ]);
+    notifyListeners();
+  }
+
   /// Text îngroșat în aplicație. Implicit oprit (scris normal, ca în
   /// Evernote), indiferent de „Text aldin” din setările telefonului.
   bool get boldText => (_box.get('boldText') as bool?) ?? false;

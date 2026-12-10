@@ -27,10 +27,13 @@ import '../services/voice_service.dart';
 import '../widgets/voice_recorder_sheet.dart';
 import '../services/scan_enhance.dart';
 import '../services/scan_service.dart';
+import '../services/sensitive_data.dart';
+import '../widgets/sensitive_banner.dart';
 import '../utils/format.dart';
 import '../widgets/attachment_image_embed.dart';
 import 'pdf_sign_screen.dart';
 import 'qr_scan_screen.dart';
+import 'shell.dart';
 import '../widgets/identity_check.dart';
 import '../widgets/customize.dart';
 import '../widgets/note_links.dart';
@@ -209,6 +212,52 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     if (ok && mounted) setState(() => _revealed = true);
   }
 
+  /// Carduri și parole scrise la vedere în notiță.
+  late List<SensitiveHit> _sensitive = _findSensitive();
+
+  /// Pozițiile sunt cele din editor (o imagine = un caracter).
+  List<SensitiveHit> _findSensitive() =>
+      findSensitive(_controller.document.toPlainText());
+
+  void _refreshSensitive() {
+    if (!mounted) return;
+    final found = _findSensitive();
+    String key(List<SensitiveHit> l) => l.map((h) => h.summary).join('|');
+    if (key(found) != key(_sensitive)) setState(() => _sensitive = found);
+  }
+
+  Future<void> _moveSensitive() async {
+    _hideKeyboard();
+    final choice = await chooseSensitive(context, _findSensitive());
+    if (choice == null || !mounted) return;
+    final title = _title.text.trim().isEmpty
+        ? 'Notiță fără titlu'
+        : _title.text.trim();
+    // întâi salvăm în Parole, abia apoi ascundem în notiță
+    await saveSensitive(_store, choice.hits, title);
+    if (!mounted) return;
+    if (choice.mask) {
+      // pozițiile din textul de acum; de la coadă, ca să nu se decaleze
+      final chosen = choice.hits.map((h) => h.summary).toSet();
+      final spans = [
+        for (final h in _findSensitive())
+          if (chosen.contains(h.summary)) ...h.spans,
+      ]..sort((a, b) => b.start.compareTo(a.start));
+      for (final span in spans) {
+        _controller.replaceText(
+          span.start,
+          span.end - span.start,
+          span.mask,
+          null,
+        );
+      }
+      _changed();
+      await _save();
+    }
+    _refreshSensitive();
+    _toast('Salvat în Parole.');
+  }
+
   /// Notiță nouă și goală → arătăm rândul de șabloane.
   bool get _isBlank =>
       _title.text.trim().isEmpty &&
@@ -241,6 +290,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
       ..contentJson = jsonEncode(_controller.document.toDelta().toJson())
       ..plainText = text;
     await _store.saveNote(_note);
+    _refreshSensitive();
   }
 
   /// La ieșire: salvează, șterge imaginile scoase din text și
@@ -550,6 +600,192 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     iconButtonFactor: 1.55,
     tooltip: '',
   );
+
+  /// Rândul al doilea al barei de sus („Mai mult”).
+  bool _moreOpen = false;
+
+  /// Ecran lat: uneltele stau sus, mereu la vedere.
+  Widget _topBar(ColorScheme scheme) {
+    Widget button(String id) {
+      final d = [
+        ...formatToolDefs,
+        ...editorToolDefs,
+      ].firstWhere((d) => d.id == id);
+      return _barButton(d) ?? const SizedBox.shrink();
+    }
+
+    Widget divider() => Container(
+      width: 1,
+      height: 22,
+      margin: const EdgeInsets.symmetric(horizontal: 6),
+      color: scheme.outlineVariant,
+    );
+
+    final insert = MenuAnchor(
+      menuChildren: [
+        for (final d in editorToolDefs)
+          if (_tool(d.id) case final run?)
+            MenuItemButton(
+              leadingIcon: Icon(d.icon, size: 20),
+              onPressed: _busy ? null : run,
+              child: Text(d.label),
+            ),
+      ],
+      builder: (context, menu, _) => FilledButton.tonalIcon(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(0, 36),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+        ),
+        onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+        icon: const Icon(Icons.add_circle, size: 20),
+        label: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [Text('Inserează'), Icon(Icons.expand_more, size: 18)],
+        ),
+      ),
+    );
+
+    return Listener(
+      onPointerDown: (_) => _editorHadFocus = _editorFocus.hasFocus,
+      onPointerUp: (_) => _reconnectEditorOnWeb(),
+      child: Focus(
+        canRequestFocus: false,
+        descendantsAreFocusable: false,
+        child: Theme(
+          data: Theme.of(context).copyWith(
+            iconButtonTheme: IconButtonThemeData(
+              style: IconButton.styleFrom(
+                minimumSize: const Size(34, 34),
+                padding: const EdgeInsets.all(6),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+            ),
+          ),
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
+            decoration: BoxDecoration(
+              border: Border(
+                bottom: BorderSide(
+                  color: scheme.outlineVariant.withValues(alpha: 0.6),
+                ),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 2,
+                  runSpacing: 4,
+                  children: [
+                    insert,
+                    divider(),
+                    if (_tool('voice') != null) button('voice'),
+                    button('checklist'),
+                    button('file'),
+                    divider(),
+                    button('undo'),
+                    button('redo'),
+                    divider(),
+                    if (_aiOk)
+                      TextButton.icon(
+                        onPressed: _aiMenu,
+                        icon: const Icon(Icons.auto_awesome, size: 18),
+                        label: const Text('AI'),
+                      ),
+                    button('header'),
+                    QuillToolbarFontSizeButton(
+                      controller: _controller,
+                      options: const QuillToolbarFontSizeButtonOptions(
+                        items: {
+                          '12': '12',
+                          '14': '14',
+                          '16': '16',
+                          '18': '18',
+                          '20': '20',
+                          '24': '24',
+                          '30': '30',
+                          'Normal': '0',
+                        },
+                        defaultDisplayText: '16',
+                      ),
+                    ),
+                    button('color'),
+                    button('bgcolor'),
+                    button('bold'),
+                    button('italic'),
+                    button('underline'),
+                    divider(),
+                    TextButton.icon(
+                      onPressed: () => setState(() => _moreOpen = !_moreOpen),
+                      iconAlignment: IconAlignment.end,
+                      icon: Icon(
+                        _moreOpen ? Icons.expand_less : Icons.expand_more,
+                        size: 18,
+                      ),
+                      label: const Text('Mai mult'),
+                    ),
+                  ],
+                ),
+                if (_moreOpen)
+                  Wrap(
+                    spacing: 2,
+                    children: [
+                      for (final id in const [
+                        'bullet',
+                        'numbered',
+                        'strike',
+                        'quote',
+                        'indent',
+                        'outdent',
+                        'link',
+                        'clear',
+                      ])
+                        button(id),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Pe ecran lat textul e aerisit, ca într-un editor de documente.
+  DefaultStyles _editorStyles(ColorScheme scheme, bool wide) {
+    final link = TextStyle(
+      color: scheme.primary,
+      decoration: TextDecoration.underline,
+      decorationColor: scheme.primary,
+    );
+    if (!wide) return DefaultStyles(link: link);
+    final base = Theme.of(context).textTheme.bodyLarge!
+        .copyWith(fontSize: 16, height: 1.6, color: scheme.onSurface);
+    DefaultTextBlockStyle block(VerticalSpacing spacing) =>
+        DefaultTextBlockStyle(
+          base,
+          HorizontalSpacing.zero,
+          spacing,
+          VerticalSpacing.zero,
+          null,
+        );
+    return DefaultStyles(
+      link: link,
+      paragraph: block(const VerticalSpacing(4, 4)),
+      lists: DefaultListBlockStyle(
+        base,
+        HorizontalSpacing.zero,
+        // fără spațiu în plus între liste vecine (bifate / nebifate)
+        VerticalSpacing.zero,
+        const VerticalSpacing(4, 4),
+        null,
+        null,
+      ),
+      leading: block(VerticalSpacing.zero),
+    );
+  }
 
   /// Pastila: fundal deschis, colțuri complet rotunjite, umbră fină;
   /// butoanele nu iau focusul (cursorul rămâne în text).
@@ -1281,11 +1517,36 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
       );
     }
 
+    final wide = MediaQuery.sizeOf(context).width >= kWideWidth;
+
+    // doar în panoul de lângă listă (ecran lat)
+    final shell = wide ? context.watch<ShellController?>() : null;
+
     return PopScope(
       onPopInvokedWithResult: (didPop, _) => _save(),
       child: Scaffold(
         appBar: AppBar(
           titleSpacing: 0,
+          leadingWidth: shell == null ? null : 96,
+          leading: shell == null
+              ? null
+              : Row(
+                  children: [
+                    const BackButton(),
+                    IconButton(
+                      tooltip: shell.fullscreen
+                          ? 'Revino la listă'
+                          : 'Notița pe tot ecranul',
+                      icon: Icon(
+                        shell.fullscreen
+                            ? Icons.close_fullscreen
+                            : Icons.open_in_full,
+                        size: 20,
+                      ),
+                      onPressed: shell.toggleFullscreen,
+                    ),
+                  ],
+                ),
           title: ActionChip(
             avatar: const Icon(Icons.book_outlined, size: 18),
             label: Text(
@@ -1439,7 +1700,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                 ],
         ),
         // Cât timp scrii, „+” stă în bara de formatare de jos.
-        floatingActionButton: trashed || _toolbarVisible
+        floatingActionButton: trashed || _toolbarVisible || wide
             ? null
             : FloatingActionButton(
                 tooltip: 'Adaugă',
@@ -1453,177 +1714,208 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                     : const Icon(Icons.add),
               ),
         body: SafeArea(
-          child: Column(
-            children: [
-              if (trashed)
-                MaterialBanner(
-                  content: const Text('Notița este în coș.'),
-                  leading: const Icon(Icons.delete_outline),
-                  actions: [
-                    TextButton(
-                      onPressed: () async {
-                        await store.restore(_note);
-                        if (context.mounted) Navigator.pop(context);
-                      },
-                      child: const Text('Restaurează'),
-                    ),
-                  ],
-                ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-                child: TextField(
-                  controller: _title,
-                  textCapitalization: TextCapitalization.sentences,
-                  readOnly: trashed,
-                  style: Theme.of(context).textTheme.headlineSmall
-                      ?.copyWith(fontWeight: FontWeight.w600),
-                  decoration: InputDecoration(
-                    hintText: _titleHint ?? 'Titlu',
-                    filled: false,
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
-                    contentPadding: EdgeInsets.symmetric(vertical: 8),
-                  ),
-                  textInputAction: TextInputAction.next,
-                  onSubmitted: (_) => _editorFocus.requestFocus(),
-                ),
-              ),
-              // Mereu prezent în arbore (doar ascuns): altfel dispariția lui
-              // ar muta pozițiile din coloană și editorul s-ar reconstrui.
-              Visibility(
-                visible: _blank && !trashed,
-                child: SizedBox(
-                  height: 48,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    children: [
-                      Center(
-                        child: Text(
-                          'Șablon:  ',
-                          style: TextStyle(color: scheme.onSurfaceVariant),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              // coloana de text, centrată, cu margini late
+              final side = wide
+                  ? ((box.maxWidth - 820) / 2).clamp(40.0, 600.0)
+                  : 16.0;
+              final inset = EdgeInsets.symmetric(horizontal: side - 16);
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (wide && !trashed) _topBar(scheme),
+                  if (trashed)
+                    MaterialBanner(
+                      content: const Text('Notița este în coș.'),
+                      leading: const Icon(Icons.delete_outline),
+                      actions: [
+                        TextButton(
+                          onPressed: () async {
+                            await store.restore(_note);
+                            if (context.mounted) Navigator.pop(context);
+                          },
+                          child: const Text('Restaurează'),
                         ),
+                      ],
+                    ),
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(side, wide ? 20 : 4, side, 0),
+                    child: TextField(
+                      controller: _title,
+                      textCapitalization: TextCapitalization.sentences,
+                      readOnly: trashed,
+                      style: wide
+                          ? Theme.of(context).textTheme.headlineMedium
+                                ?.copyWith(
+                                  fontSize: 32,
+                                  fontWeight: FontWeight.w700,
+                                )
+                          : Theme.of(context).textTheme.headlineSmall
+                                ?.copyWith(fontWeight: FontWeight.w600),
+                      decoration: InputDecoration(
+                        hintText: _titleHint ?? 'Titlu',
+                        filled: false,
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        contentPadding: EdgeInsets.symmetric(vertical: 8),
                       ),
-                      // doar iconițe, una lângă alta (numele: la apăsare
-                      // lungă / la trecerea cu mouse-ul)
-                      for (final d in CustomList.templates.chosen(
-                        context.watch<AppSettings>(),
-                      ))
-                        if (noteTemplates.where((t) => t.name == d.id)
-                            case final found when found.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(right: 4),
-                            child: Center(
-                              child: IconButton.filledTonal(
-                                tooltip: d.label,
-                                icon: Icon(d.icon, size: 20),
-                                onPressed: () => _applyTemplate(found.first),
-                              ),
+                      textInputAction: TextInputAction.next,
+                      onSubmitted: (_) => _editorFocus.requestFocus(),
+                    ),
+                  ),
+                  // și el mereu în arbore, din același motiv ca rândul de mai jos
+                  Visibility(
+                    visible:
+                        _sensitive.isNotEmpty &&
+                        !trashed &&
+                        !context.watch<AppSettings>().sensitiveIgnored(
+                          _note.id,
+                        ),
+                    child: SensitiveBanner(
+                      hits: _sensitive,
+                      onMove: _moveSensitive,
+                      onIgnore: () =>
+                          context.read<AppSettings>().ignoreSensitive(_note.id),
+                    ),
+                  ),
+                  // Mereu prezent în arbore (doar ascuns): altfel dispariția lui
+                  // ar muta pozițiile din coloană și editorul s-ar reconstrui.
+                  Visibility(
+                    visible: _blank && !trashed,
+                    child: Container(
+                      margin: inset,
+                      height: 48,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        children: [
+                          Center(
+                            child: Text(
+                              'Șablon:  ',
+                              style: TextStyle(color: scheme.onSurfaceVariant),
                             ),
                           ),
-                      Center(
-                        child: IconButton(
-                          tooltip: 'Alege și ordonează șabloanele',
-                          icon: const Icon(Icons.tune, size: 20),
-                          onPressed: () => _customize(CustomList.templates),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              _MetaRow(
-                note: _note,
-                onTags: trashed ? null : _editTags,
-                onReminder: trashed ? null : _editReminder,
-              ),
-              Expanded(
-                child: QuillEditor(
-                  key: _editorKey,
-                  controller: _controller,
-                  focusNode: _editorFocus,
-                  scrollController: _editorScroll,
-                  config: QuillEditorConfig(
-                    placeholder: 'Începe să scrii…',
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
-                    expands: true,
-                    embedBuilders: const [AttachmentImageEmbedBuilder()],
-                    customLinkPrefixes: const [kNoteLinkPrefix],
-                    // Linkurile în culoarea de accent (varianta sobră).
-                    customStyles: DefaultStyles(
-                      link: TextStyle(
-                        color: scheme.primary,
-                        decoration: TextDecoration.underline,
-                        decorationColor: scheme.primary,
+                          // doar iconițe, una lângă alta (numele: la apăsare
+                          // lungă / la trecerea cu mouse-ul)
+                          for (final d in CustomList.templates.chosen(
+                            context.watch<AppSettings>(),
+                          ))
+                            if (noteTemplates.where((t) => t.name == d.id)
+                                case final found when found.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(right: 4),
+                                child: Center(
+                                  child: IconButton.filledTonal(
+                                    tooltip: d.label,
+                                    icon: Icon(d.icon, size: 20),
+                                    onPressed: () =>
+                                        _applyTemplate(found.first),
+                                  ),
+                                ),
+                              ),
+                          Center(
+                            child: IconButton(
+                              tooltip: 'Alege și ordonează șabloanele',
+                              icon: const Icon(Icons.tune, size: 20),
+                              onPressed: () => _customize(CustomList.templates),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    // Legăturile spre notițe se deschid direct, fără meniu.
-                    linkActionPickerDelegate: (ctx, link, node) =>
-                        noteIdFromLink(link) != null
-                        ? Future.value(LinkMenuAction.launch)
-                        : defaultLinkActionPickerDelegate(ctx, link, node),
-                    onLaunchUrl: _openLink,
                   ),
-                ),
-              ),
-              // Bara de unelte ca în Notele din iOS: o „pastilă” care plutește
-              // deasupra tastaturii, cu iconițe mari și rare; „Aa” deschide
-              // deasupra ei formatarea textului.
-              if (!trashed && _toolbarVisible) ...[
-                if (_formatOpen)
-                  _pill(scheme, [
-                    for (final id in formatPanelIds)
-                      ?_barButton(
-                        [
-                          ...formatToolDefs,
-                          ...editorToolDefs,
-                        ].firstWhere((d) => d.id == id),
-                      ),
-                    IconButton(
-                      tooltip: 'Personalizează bara',
-                      icon: const Icon(Icons.tune),
-                      onPressed: () => _customize(CustomList.editorBar),
+                  Padding(
+                    padding: inset,
+                    child: _MetaRow(
+                      note: _note,
+                      onTags: trashed ? null : _editTags,
+                      onReminder: trashed ? null : _editReminder,
                     ),
-                  ]),
-                _pill(
-                  scheme,
-                  const [],
-                  content: _reorderableBar(scheme),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      // ordinea și uneltele barei, la vedere
-                      IconButton(
-                        tooltip: 'Personalizează bara',
-                        icon: Icon(
-                          Icons.tune,
-                          size: 20,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                        onPressed: () => _customize(CustomList.editorBar),
+                  ),
+                  Expanded(
+                    child: QuillEditor(
+                      key: _editorKey,
+                      controller: _controller,
+                      focusNode: _editorFocus,
+                      scrollController: _editorScroll,
+                      config: QuillEditorConfig(
+                        placeholder: 'Începe să scrii…',
+                        padding: EdgeInsets.fromLTRB(side, 12, side, 96),
+                        expands: true,
+                        embedBuilders: const [AttachmentImageEmbedBuilder()],
+                        customLinkPrefixes: const [kNoteLinkPrefix],
+                        // Linkurile în culoarea de accent (varianta sobră).
+                        customStyles: _editorStyles(scheme, wide),
+                        // Legăturile spre notițe se deschid direct, fără meniu.
+                        linkActionPickerDelegate: (ctx, link, node) =>
+                            noteIdFromLink(link) != null
+                            ? Future.value(LinkMenuAction.launch)
+                            : defaultLinkActionPickerDelegate(ctx, link, node),
+                        onLaunchUrl: _openLink,
                       ),
-                      if (_isMobile)
+                    ),
+                  ),
+                  // Bara de unelte ca în Notele din iOS: o „pastilă” care plutește
+                  // deasupra tastaturii, cu iconițe mari și rare; „Aa” deschide
+                  // deasupra ei formatarea textului.
+                  if (!wide && !trashed && _toolbarVisible) ...[
+                    if (_formatOpen)
+                      _pill(scheme, [
+                        for (final id in formatPanelIds)
+                          ?_barButton(
+                            [
+                              ...formatToolDefs,
+                              ...editorToolDefs,
+                            ].firstWhere((d) => d.id == id),
+                          ),
                         IconButton(
-                          tooltip: 'Ascunde tastatura',
-                          icon: const Icon(Icons.keyboard_hide_outlined),
-                          onPressed: _hideKeyboard,
+                          tooltip: 'Personalizează bara',
+                          icon: const Icon(Icons.tune),
+                          onPressed: () => _customize(CustomList.editorBar),
                         ),
-                    ],
-                  ),
-                ),
-              ],
-              if (files.isNotEmpty)
-                _FilesBar(
-                  files: files,
-                  onRemove: trashed
-                      ? null
-                      : (a) async {
-                          await store.removeAttachment(a);
-                          setState(() {});
-                        },
-                ),
-            ],
+                      ]),
+                    _pill(
+                      scheme,
+                      const [],
+                      content: _reorderableBar(scheme),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          // ordinea și uneltele barei, la vedere
+                          IconButton(
+                            tooltip: 'Personalizează bara',
+                            icon: Icon(
+                              Icons.tune,
+                              size: 20,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                            onPressed: () => _customize(CustomList.editorBar),
+                          ),
+                          if (_isMobile)
+                            IconButton(
+                              tooltip: 'Ascunde tastatura',
+                              icon: const Icon(Icons.keyboard_hide_outlined),
+                              onPressed: _hideKeyboard,
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  if (files.isNotEmpty)
+                    _FilesBar(
+                      files: files,
+                      onRemove: trashed
+                          ? null
+                          : (a) async {
+                              await store.removeAttachment(a);
+                              setState(() {});
+                            },
+                    ),
+                ],
+              );
+            },
           ),
         ),
       ),

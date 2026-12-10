@@ -161,11 +161,17 @@ class _NotesTabState extends State<NotesTab> {
     return LayoutBuilder(
       builder: (context, c) => Row(
         children: [
-          SizedBox(
-            width: (c.maxWidth * 0.34).clamp(290.0, 380.0),
-            child: _list(context),
+          Offstage(
+            offstage: _shell!.fullscreen,
+            child: SizedBox(
+              width: (c.maxWidth * 0.34).clamp(290.0, 380.0),
+              child: _list(context),
+            ),
           ),
-          const VerticalDivider(width: 1),
+          Visibility(
+            visible: !_shell!.fullscreen,
+            child: const VerticalDivider(width: 1),
+          ),
           Expanded(child: _pane(context)),
         ],
       ),
