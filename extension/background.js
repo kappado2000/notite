@@ -565,6 +565,7 @@ async function applyPending(id, keep) {
       }
     : { ...i, pendingPassword: '', updatedAt: now };
   await writeItem(key, await authSession(), updated);
+  await dropAsked(p);
   // aceeași parolă ținută minte și la alte conturi ale site-ului: o scoatem
   if (keep) {
     for (const o of all) {
@@ -585,9 +586,39 @@ async function applyPending(id, keep) {
 const PENDING_TTL_MS = 30 * 60 * 1000;
 async function freshPending() {
   const { pending = [] } = await getS('pending');
-  const keep = pending.filter((p) => Date.now() - p.at < PENDING_TTL_MS);
-  if (keep.length !== pending.length) await S.set({ pending: keep });
+  // parola e deja cea actuală a contului (confirmată între timp, din
+  // extensie sau din aplicație): nu mai avem ce întreba
+  const all = (await status()).unlocked ? (await items()) ?? [] : [];
+  const keep = pending.filter(
+    (p) => Date.now() - p.at < PENDING_TTL_MS && !alreadySaved(all, p),
+  );
+  if (keep.length !== pending.length) {
+    await S.set({ pending: keep });
+    await updateBadge();
+  }
   return keep;
+}
+
+function alreadySaved(all, p) {
+  const user = (p.username || '').trim().toLowerCase();
+  return all.some(
+    (i) =>
+      i.type === 'login' &&
+      i.password === p.password &&
+      matches(i, p.url) &&
+      (!user || !i.username || i.username.trim().toLowerCase() === user),
+  );
+}
+
+/// Ai hotărât deja la cont („Folosește-o” / „Renunță”): scoatem întrebarea
+/// pentru aceeași parolă din lista de sus și mesajele de pe pagini.
+async function dropAsked(password) {
+  const { pending = [] } = await getS('pending');
+  const keep = pending.filter((p) => p.password !== password);
+  if (keep.length !== pending.length) {
+    await S.set({ pending: keep });
+    await updateBadge();
+  }
 }
 
 /// Conturile la care [password] e parola generată încă neconfirmată (ex.
