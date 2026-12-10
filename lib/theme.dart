@@ -28,8 +28,9 @@ class AppColors {
     errorContainer: Color(0xFFFBDDD7),
     onErrorContainer: Color(0xFF5A130B),
     surface: Color(0xFFF4F1EA),
-    onSurface: Color(0xFF22261F),
-    onSurfaceVariant: Color(0xFF5E6559),
+    // aproape negru: griurile ies spălăcite pe unele ecrane
+    onSurface: Color(0xFF16190F),
+    onSurfaceVariant: Color(0xFF434A3E),
     surfaceContainerLowest: Colors.white,
     surfaceContainerLow: Color(0xFFEFEBE3),
     surfaceContainer: Color(0xFFEAE6DC),
@@ -218,24 +219,46 @@ class GroupTint {
   }
 }
 
+TextTheme _tight(TextTheme t) {
+  TextStyle? f(TextStyle? s) => s?.copyWith(letterSpacing: 0);
+  return t.copyWith(
+    headlineMedium: f(t.headlineMedium),
+    headlineSmall: f(t.headlineSmall),
+    titleLarge: f(t.titleLarge),
+    titleMedium: f(t.titleMedium),
+    titleSmall: f(t.titleSmall),
+    bodyLarge: f(t.bodyLarge),
+    bodyMedium: f(t.bodyMedium),
+    bodySmall: f(t.bodySmall),
+    labelLarge: f(t.labelLarge),
+    labelMedium: f(t.labelMedium),
+    labelSmall: f(t.labelSmall),
+  );
+}
+
 ThemeData buildTheme(Brightness brightness) {
   final s = brightness == Brightness.light ? AppColors.light : AppColors.dark;
   final light = brightness == Brightness.light;
   final cardColor = light ? s.surfaceContainerLowest : s.surfaceContainerLow;
   const radius = 18.0;
 
+  // iPhone: fontul Apple; web: Noto Sans (mai clar decât cel implicit)
+  final family = defaultTargetPlatform == TargetPlatform.iOS
+      ? 'CupertinoSystemText'
+      : kIsWeb
+      ? 'NotoSans'
+      : null;
   final base = ThemeData(
     useMaterial3: true,
     // Pe iPhone: fontul Apple pentru text (SF Pro Text), ca aplicațiile
     // native — varianta implicită „Display” e mai largă și pare mai groasă.
-    fontFamily: defaultTargetPlatform == TargetPlatform.iOS
-        ? 'CupertinoSystemText'
-        : null,
+    fontFamily: family,
     colorScheme: s,
     scaffoldBackgroundColor: s.surface,
     visualDensity: VisualDensity.standard,
   );
-  final text = base.textTheme;
+  // pe web, spațierea implicită dintre litere le face să pară împrăștiate
+  final text = kIsWeb ? _tight(base.textTheme) : base.textTheme;
 
   return base.copyWith(
     textTheme: text.copyWith(
@@ -260,6 +283,7 @@ ThemeData buildTheme(Brightness brightness) {
       // Mărime explicită: stilurile din bara de sus nu primesc automat
       // dimensiunile tipografiei.
       titleTextStyle: TextStyle(
+        fontFamily: family,
         fontSize: 22,
         fontWeight: FontWeight.w700,
         color: s.onSurface,
@@ -359,7 +383,11 @@ ThemeData buildTheme(Brightness brightness) {
       style: FilledButton.styleFrom(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-        textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+        textStyle: TextStyle(
+          fontFamily: family,
+          fontWeight: FontWeight.w600,
+          fontSize: 15,
+        ),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(

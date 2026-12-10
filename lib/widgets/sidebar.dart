@@ -77,6 +77,9 @@ class Sidebar extends StatelessWidget {
                       'Mementouri',
                       store.reminderNotes.where((n) => !n.reminderDone).length,
                     ),
+                    tab(4, Icons.check_circle_outline, 'Sarcini'),
+                    tab(5, Icons.calendar_month_outlined, 'Calendar'),
+                    tab(6, Icons.event_busy_outlined, 'Scadențe'),
                     tab(2, Icons.key_outlined, 'Parole'),
                     _Header(
                       'CARNETE',
@@ -227,6 +230,29 @@ class _Header extends StatelessWidget {
             const SizedBox(height: 32),
         ],
       ),
+    );
+  }
+}
+
+/// Sarcini, Calendar și Scadențe pentru meniul îngust.
+class PlanButtons extends StatelessWidget {
+  const PlanButtons({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final shell = context.watch<ShellController>();
+    Widget button(int i, IconData icon, String label) => IconButton(
+      tooltip: label,
+      isSelected: shell.index == i,
+      icon: Icon(icon),
+      onPressed: () => shell.go(i),
+    );
+    return Column(
+      children: [
+        button(4, Icons.check_circle_outline, 'Sarcini'),
+        button(5, Icons.calendar_month_outlined, 'Calendar'),
+        button(6, Icons.event_busy_outlined, 'Scadențe'),
+      ],
     );
   }
 }

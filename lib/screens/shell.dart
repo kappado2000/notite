@@ -5,9 +5,12 @@ import 'package:provider/provider.dart';
 
 import '../widgets/sidebar.dart';
 import 'account_tab.dart';
+import 'calendar_screen.dart';
+import 'deadlines_screen.dart';
 import 'home_tab.dart';
 import 'notes_tab.dart';
 import 'secrets/secrets_screen.dart';
+import 'tasks_screen.dart';
 
 /// Navigarea între file. Permite unei file să deschidă alta
 /// (ex. „Acasă” → un carnet anume în „Notițe”).
@@ -103,6 +106,9 @@ class _AppShellState extends State<AppShell> {
     1 => const NotesTab(),
     // Parole se reconstruiește la fiecare intrare → cere din nou deblocarea.
     2 => const SecretsScreen(),
+    4 => const TasksScreen(),
+    5 => const CalendarScreen(),
+    6 => const DeadlinesScreen(),
     _ => const AccountTab(),
   };
 
@@ -132,7 +138,9 @@ class _AppShellState extends State<AppShell> {
                     child: roomy
                         ? const Sidebar()
                         : NavigationRail(
-                            selectedIndex: shell.index,
+                            selectedIndex: shell.index < _destinations.length
+                                ? shell.index
+                                : null,
                             onDestinationSelected: (i) => i == 1
                                 ? shell.openNotes(shell.view)
                                 : shell.go(i),
@@ -143,6 +151,8 @@ class _AppShellState extends State<AppShell> {
                                   AppLogo(),
                                   SizedBox(height: 18),
                                   NewMenuButton(compact: true),
+                                  SizedBox(height: 8),
+                                  PlanButtons(),
                                 ],
                               ),
                             ),
