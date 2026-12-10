@@ -11,6 +11,7 @@ import '../session.dart';
 import '../theme.dart';
 import '../utils/format.dart';
 import '../widgets/customize.dart';
+import '../widgets/dashboard.dart';
 import '../widgets/note_actions.dart';
 import '../widgets/note_card.dart';
 import '../widgets/notebook_editor.dart';
@@ -73,6 +74,29 @@ class _HomeTabState extends State<HomeTab> {
         ? '🙂'
         : session.email.substring(0, 1).toUpperCase();
 
+    // PC / tabletă: pagină cu imagine, foi recente și blocul de scris repede
+    final wide = MediaQuery.sizeOf(context).width >= 840;
+    final searchButtons = [
+      if (_aiOk)
+        IconButton(
+          tooltip: 'Întreabă notițele',
+          icon: const Icon(Icons.auto_awesome_outlined),
+          onPressed: () => Navigator.of(context)
+              .push(MaterialPageRoute(builder: (_) => const AskNotesScreen())),
+        ),
+      IconButton(
+        tooltip: _searchOpen ? 'Închide căutarea' : 'Caută',
+        icon: Icon(_searchOpen ? Icons.close : Icons.search),
+        onPressed: () => setState(() {
+          _searchOpen = !_searchOpen;
+          if (!_searchOpen) {
+            _search.clear();
+            _query = '';
+          }
+        }),
+      ),
+    ];
+
     final receipts =
         store.activeNotes.where((n) => n.tags.contains('bonuri')).toList()
           ..sort(
@@ -80,7 +104,8 @@ class _HomeTabState extends State<HomeTab> {
           );
     return Scaffold(
       // notiță nouă direct de pe Acasă, ca în pagina Notițe
-      floatingActionButton: searching
+      // pe ecran lat butonul „Notiță nouă” e în bara din stânga
+      floatingActionButton: searching || MediaQuery.sizeOf(context).width >= 840
           ? null
           : aboveNavBar(
               context,
@@ -95,72 +120,63 @@ class _HomeTabState extends State<HomeTab> {
         bottom: false,
         child: CustomScrollView(
           slivers: [
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-              sliver: SliverToBoxAdapter(
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _capitalize(
-                              DateFormat('EEEE', 'ro').format(DateTime.now()),
+            if (wide)
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                sliver: SliverToBoxAdapter(
+                  child: CoffeeBanner(actions: searchButtons),
+                ),
+              )
+            else
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                sliver: SliverToBoxAdapter(
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _capitalize(
+                                DateFormat('EEEE', 'ro').format(DateTime.now()),
+                              ),
+                              style: text.headlineMedium?.copyWith(
+                                color: scheme.onSurface,
+                              ),
                             ),
-                            style: text.headlineMedium?.copyWith(
-                              color: scheme.onSurface,
+                            const SizedBox(height: 2),
+                            Text(
+                              DateFormat(
+                                'd MMMM y',
+                                'ro',
+                              ).format(DateTime.now()),
+                              style: text.bodyMedium?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            DateFormat('d MMMM y', 'ro').format(DateTime.now()),
-                            style: text.bodyMedium?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                    if (_aiOk)
-                      IconButton(
-                        tooltip: 'Întreabă notițele',
-                        icon: const Icon(Icons.auto_awesome_outlined),
-                        onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => const AskNotesScreen(),
+                      ...searchButtons,
+                      const SizedBox(width: 4),
+                      InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: () => shell.go(3),
+                        child: CircleAvatar(
+                          radius: 22,
+                          backgroundColor: scheme.primaryContainer,
+                          foregroundColor: scheme.onPrimaryContainer,
+                          child: Text(
+                            initial,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                         ),
                       ),
-                    IconButton(
-                      tooltip: _searchOpen ? 'Închide căutarea' : 'Caută',
-                      icon: Icon(_searchOpen ? Icons.close : Icons.search),
-                      onPressed: () => setState(() {
-                        _searchOpen = !_searchOpen;
-                        if (!_searchOpen) {
-                          _search.clear();
-                          _query = '';
-                        }
-                      }),
-                    ),
-                    const SizedBox(width: 4),
-                    InkWell(
-                      customBorder: const CircleBorder(),
-                      onTap: () => shell.go(3),
-                      child: CircleAvatar(
-                        radius: 22,
-                        backgroundColor: scheme.primaryContainer,
-                        foregroundColor: scheme.onPrimaryContainer,
-                        child: Text(
-                          initial,
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
             if (_searchOpen)
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(16, 18, 16, 6),
@@ -191,6 +207,16 @@ class _HomeTabState extends State<HomeTab> {
                 null,
                 SliverToBoxAdapter(child: _QuickActions(shell: shell)),
               ),
+              if (wide) ...[
+                _section(
+                  const _Header('Lucrate recent'),
+                  const SliverToBoxAdapter(child: RecentNotes()),
+                ),
+                _section(
+                  const _Header('Scrie repede'),
+                  const SliverToBoxAdapter(child: QuickPad()),
+                ),
+              ],
               if (upcoming.isNotEmpty)
                 _section(
                   _Header(
@@ -240,19 +266,31 @@ class _HomeTabState extends State<HomeTab> {
                   onAction: () => editNotebook(context),
                 ),
                 // Câte o secțiune pe carnet, în nuanța lui, cu ultimele notițe.
-                SliverList.separated(
-                  itemCount: store.notebooks.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 12),
-                  itemBuilder: (_, i) {
-                    final nb = store.notebooks[i];
-                    return _NotebookSection(
-                      notebook: nb,
-                      tint: store.notebookTint(nb),
-                      notes: _latest(store, nb.id),
-                      count: store.notebookCount(nb.id),
-                      onOpen: () => shell.openNotes(NotebookView(nb.id)),
-                    );
-                  },
+                SliverToBoxAdapter(
+                  child: LayoutBuilder(
+                    builder: (context, box) {
+                      final cols = (box.maxWidth / 360).floor().clamp(1, 4);
+                      final width = (box.maxWidth - 12 * (cols - 1)) / cols;
+                      return Wrap(
+                        spacing: 12,
+                        runSpacing: 12,
+                        children: [
+                          for (final nb in store.notebooks)
+                            SizedBox(
+                              width: width,
+                              child: _NotebookSection(
+                                notebook: nb,
+                                tint: store.notebookTint(nb),
+                                notes: _latest(store, nb.id),
+                                count: store.notebookCount(nb.id),
+                                onOpen: () =>
+                                    shell.openNotes(NotebookView(nb.id)),
+                              ),
+                            ),
+                        ],
+                      );
+                    },
+                  ),
                 ),
               ),
               if (receipts.isNotEmpty)

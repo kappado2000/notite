@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../widgets/note_actions.dart';
 import 'account_tab.dart';
 import 'home_tab.dart';
 import 'notes_tab.dart';
@@ -76,15 +77,36 @@ class _AppShellState extends State<AppShell> {
                 );
 
           if (wide) {
+            final roomy = MediaQuery.sizeOf(context).width >= 1100;
             return Scaffold(
               body: Row(
                 children: [
                   NavigationRail(
+                    extended: roomy,
+                    minExtendedWidth: 220,
+                    // lată: numele stau lângă iconițe (tema le pune dedesubt)
+                    labelType: roomy ? NavigationRailLabelType.none : null,
                     selectedIndex: shell.index,
                     onDestinationSelected: shell.go,
                     leading: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 16),
-                      child: _Logo(),
+                      child: Column(
+                        children: [
+                          _Logo(),
+                          const SizedBox(height: 18),
+                          roomy
+                              ? FilledButton.icon(
+                                  onPressed: () => createAndOpenNote(context),
+                                  icon: const Icon(Icons.edit_note),
+                                  label: const Text('Notiță nouă'),
+                                )
+                              : IconButton.filled(
+                                  tooltip: 'Notiță nouă',
+                                  onPressed: () => createAndOpenNote(context),
+                                  icon: const Icon(Icons.edit_note),
+                                ),
+                        ],
+                      ),
                     ),
                     destinations: [
                       for (final (icon, selected, label) in _destinations)
