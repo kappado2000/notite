@@ -1098,7 +1098,14 @@ async function handle(msg, sender) {
         notes: i.notes || '',
         recoveryCodes: i.recoveryCodes || '',
         totp: i.totp || '',
+        history: i.passwordHistory ?? [],
       };
+    }
+    case 'clearLater': {
+      // o parolă copiată din fereastra extensiei: se șterge din clipboard
+      if (!fromExtension(sender)) return null;
+      await scheduleClipboardClear();
+      return { ok: true };
     }
     case 'updateItem': {
       if (!fromExtension(sender)) return null;

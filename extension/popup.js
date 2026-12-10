@@ -577,6 +577,49 @@ function makeRow(i, inGroup = false) {
 }
 
 /// Editare pe loc: nume, utilizator, parolă, site.
+/// „Parole anterioare”: ascunse; fiecare se poate arăta sau copia.
+function oldPasswords(history) {
+  const box = document.createElement('details');
+  box.className = 'oldpw';
+  const head = document.createElement('summary');
+  head.textContent = `Parole anterioare (${history.length})`;
+  box.append(head);
+  for (const h of history) {
+    const line = document.createElement('div');
+    line.className = 'oldline';
+    const value = document.createElement('span');
+    value.className = 'oldval';
+    value.textContent = '••••••••';
+    const when = document.createElement('span');
+    when.className = 'oldwhen';
+    when.textContent = h.until
+      ? `până la ${new Date(h.until).toLocaleDateString('ro-RO')}`
+      : '';
+    const button = (label, title, fn) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.title = title;
+      b.addEventListener('click', fn);
+      return b;
+    };
+    line.append(
+      value,
+      when,
+      button('👁', 'Arată / ascunde', () => {
+        value.textContent = value.textContent === h.password ? '••••••••' : h.password;
+      }),
+      button('📋', 'Copiază parola veche', async () => {
+        await navigator.clipboard.writeText(h.password).catch(() => {});
+        await send({ type: 'clearLater' });
+        say('Parola veche a fost copiată (se șterge după 30 s).');
+      }),
+    );
+    box.append(line);
+  }
+  return box;
+}
+
 async function editRow(row, i) {
   editing = true; // înainte de așteptare: o actualizare din fundal nu-l mai închide
   const d = await send({ type: 'getItem', id: i.id });
@@ -600,6 +643,8 @@ async function editRow(row, i) {
   field('Nume', 'title', d.title);
   field('Utilizator / email', 'username', d.username);
   const pw = field('Parolă', 'password', d.password);
+  // parolele de dinainte (și cea generată, încă neconfirmată)
+  if (d.history?.length) form.append(oldPasswords(d.history));
   field('Site', 'url', d.url);
   // cheia 2FA, cu codul de acum dedesubt (se vede pe loc dacă e bună)
   const tfa = field('Cheie 2FA (din codul QR / „Nu poți scana?”)', 'totp', d.totp ?? '');
