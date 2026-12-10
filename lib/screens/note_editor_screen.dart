@@ -42,6 +42,8 @@ class NoteEditorScreen extends StatefulWidget {
     required this.noteId,
     this.startWithChecklist = false,
     this.startWithScan = false,
+    this.startAction,
+    this.onStarted,
   });
 
   final String noteId;
@@ -49,6 +51,10 @@ class NoteEditorScreen extends StatefulWidget {
   /// Acțiuni rapide de pe „Acasă”: listă de bifat sau scanare directă.
   final bool startWithChecklist;
   final bool startWithScan;
+
+  /// Din „+ Nou”: `voice`, `file` sau `template:nume`.
+  final String? startAction;
+  final VoidCallback? onStarted;
 
   @override
   State<NoteEditorScreen> createState() => _NoteEditorScreenState();
@@ -118,6 +124,25 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
       );
     } else if (widget.startWithScan) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _scan());
+    } else if (widget.startAction != null) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _runStartAction(widget.startAction!),
+      );
+    }
+    // panoul de lângă listă nu trebuie să repete acțiunea la redeschidere
+    widget.onStarted?.call();
+  }
+
+  void _runStartAction(String action) {
+    if (!mounted) return;
+    if (action == 'voice') {
+      _recordVoice();
+    } else if (action == 'file') {
+      _pickFiles();
+    } else if (action.startsWith('template:')) {
+      final name = action.substring('template:'.length);
+      final found = noteTemplates.where((t) => t.name == name);
+      if (found.isNotEmpty) _applyTemplate(found.first);
     }
   }
 

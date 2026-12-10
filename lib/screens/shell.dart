@@ -3,7 +3,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../widgets/note_actions.dart';
+import '../widgets/sidebar.dart';
 import 'account_tab.dart';
 import 'home_tab.dart';
 import 'notes_tab.dart';
@@ -14,8 +14,16 @@ import 'secrets/secrets_screen.dart';
 class ShellController extends ChangeNotifier {
   int index = 0;
 
-  /// Vederea cerută pentru fila Notițe (consumată de NotesTab).
-  NoteView? pendingView;
+  /// Lista afișată în fila Notițe.
+  NoteView view = const AllNotesView();
+
+  /// Pe ecran lat: notița deschisă lângă listă (null = niciuna).
+  String? noteId;
+  bool startWithChecklist = false;
+  bool startWithScan = false;
+
+  /// Acțiunea de pornire din „+ Nou” (se consumă la prima deschidere).
+  String? startAction;
 
   void go(int i) {
     if (i == index) return;
@@ -24,11 +32,37 @@ class ShellController extends ChangeNotifier {
   }
 
   void openNotes([NoteView view = const AllNotesView()]) {
-    pendingView = view;
+    this.view = view;
     index = 1;
     notifyListeners();
   }
+
+  /// Deschide notița în panoul din dreapta listei.
+  void openNote(
+    String id, {
+    bool checklist = false,
+    bool scan = false,
+    String? action,
+  }) {
+    // venit din altă filă: lista arată toate notițele, nu un filtru vechi
+    if (index != 1) view = const AllNotesView();
+    index = 1;
+    noteId = id;
+    startWithChecklist = checklist;
+    startWithScan = scan;
+    startAction = action;
+    notifyListeners();
+  }
+
+  void closeNote() {
+    if (noteId == null) return;
+    noteId = null;
+    notifyListeners();
+  }
 }
+
+/// De la această lățime: meniu lateral și notița alături de listă.
+const kWideWidth = 840.0;
 
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
@@ -63,7 +97,7 @@ class _AppShellState extends State<AppShell> {
 
   @override
   Widget build(BuildContext context) {
-    final wide = MediaQuery.sizeOf(context).width >= 840;
+    final wide = MediaQuery.sizeOf(context).width >= kWideWidth;
     return ChangeNotifierProvider.value(
       value: _controller,
       child: Consumer<ShellController>(
@@ -81,42 +115,32 @@ class _AppShellState extends State<AppShell> {
             return Scaffold(
               body: Row(
                 children: [
-                  NavigationRail(
-                    extended: roomy,
-                    minExtendedWidth: 220,
-                    // lată: numele stau lângă iconițe (tema le pune dedesubt)
-                    labelType: roomy ? NavigationRailLabelType.none : null,
-                    selectedIndex: shell.index,
-                    onDestinationSelected: shell.go,
-                    leading: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      child: Column(
-                        children: [
-                          _Logo(),
-                          const SizedBox(height: 18),
-                          roomy
-                              ? FilledButton.icon(
-                                  onPressed: () => createAndOpenNote(context),
-                                  icon: const Icon(Icons.edit_note),
-                                  label: const Text('Notiță nouă'),
-                                )
-                              : IconButton.filled(
-                                  tooltip: 'Notiță nouă',
-                                  onPressed: () => createAndOpenNote(context),
-                                  icon: const Icon(Icons.edit_note),
-                                ),
-                        ],
-                      ),
-                    ),
-                    destinations: [
-                      for (final (icon, selected, label) in _destinations)
-                        NavigationRailDestination(
-                          icon: Icon(icon),
-                          selectedIcon: Icon(selected),
-                          label: Text(label),
+                  if (roomy)
+                    const Sidebar()
+                  else
+                    NavigationRail(
+                      selectedIndex: shell.index,
+                      onDestinationSelected: (i) =>
+                          i == 1 ? shell.openNotes(shell.view) : shell.go(i),
+                      leading: const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 16),
+                        child: Column(
+                          children: [
+                            AppLogo(),
+                            SizedBox(height: 18),
+                            NewMenuButton(compact: true),
+                          ],
                         ),
-                    ],
-                  ),
+                      ),
+                      destinations: [
+                        for (final (icon, selected, label) in _destinations)
+                          NavigationRailDestination(
+                            icon: Icon(icon),
+                            selectedIcon: Icon(selected),
+                            label: Text(label),
+                          ),
+                      ],
+                    ),
                   const VerticalDivider(width: 1),
                   Expanded(child: body),
                 ],
@@ -230,7 +254,9 @@ class _FloatingNavBar extends StatelessWidget {
   }
 }
 
-class _Logo extends StatelessWidget {
+class AppLogo extends StatelessWidget {
+  const AppLogo({super.key});
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;

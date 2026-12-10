@@ -8,6 +8,7 @@ import '../widgets/note_actions.dart';
 import '../widgets/note_card.dart';
 import '../widgets/notebook_editor.dart';
 import '../widgets/pickers.dart';
+import 'note_editor_screen.dart';
 import 'receipt_totals_screen.dart';
 import 'shell.dart';
 
@@ -62,6 +63,9 @@ class _NotesTabState extends State<NotesTab> {
   bool _searching = false;
   ShellController? _shell;
 
+  /// Lista și notița alături (ecran lat).
+  bool _split = false;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -69,16 +73,15 @@ class _NotesTabState extends State<NotesTab> {
     if (shell != _shell) {
       _shell?.removeListener(_onShell);
       _shell = shell..addListener(_onShell);
-      _onShell();
+      _view = shell.view;
     }
   }
 
-  /// „Acasă” poate cere deschiderea unui carnet sau a unei vederi.
+  /// Vederea se poate schimba din meniul lateral sau din „Acasă”.
   void _onShell() {
-    final v = _shell?.pendingView;
-    if (v == null) return;
-    _shell!.pendingView = null;
-    _select(v);
+    final v = _shell!.view;
+    if (!sameView(v, _view)) _show(v);
+    if (mounted) setState(() {});
   }
 
   @override
@@ -89,6 +92,12 @@ class _NotesTabState extends State<NotesTab> {
   }
 
   void _select(NoteView v) {
+    _show(v);
+    // meniul lateral își mută marcajul
+    _shell!.openNotes(v);
+  }
+
+  void _show(NoteView v) {
     setState(() {
       _view = v;
       _search.clear();
@@ -147,6 +156,63 @@ class _NotesTabState extends State<NotesTab> {
 
   @override
   Widget build(BuildContext context) {
+    _split = MediaQuery.sizeOf(context).width >= kWideWidth;
+    if (!_split) return _list(context);
+    return LayoutBuilder(
+      builder: (context, c) => Row(
+        children: [
+          SizedBox(
+            width: (c.maxWidth * 0.34).clamp(290.0, 380.0),
+            child: _list(context),
+          ),
+          const VerticalDivider(width: 1),
+          Expanded(child: _pane(context)),
+        ],
+      ),
+    );
+  }
+
+  /// Notița aleasă, cu navigatorul ei: legăturile și „înapoi” rămân în panou.
+  Widget _pane(BuildContext context) {
+    final shell = _shell!;
+    final store = context.watch<NotesStore>();
+    final id = shell.noteId;
+    final note = id == null ? null : store.note(id);
+    final show = note != null && (!note.isTrashed || _view is TrashView);
+    return ClipRect(
+      child: Navigator(
+        onDidRemovePage: (page) {
+          // „înapoi” sau ștergere din editor
+          final key = page.key;
+          if (key is ValueKey<String> && key.value == shell.noteId) {
+            shell.closeNote();
+          }
+        },
+        pages: [
+          const MaterialPage(key: ValueKey('gol'), child: _NoSelection()),
+          if (show)
+            MaterialPage(
+              key: ValueKey(note.id),
+              child: NoteEditorScreen(
+                key: ValueKey('${note.id}-${note.isTrashed}'),
+                noteId: note.id,
+                startWithChecklist: shell.startWithChecklist,
+                startWithScan: shell.startWithScan,
+                startAction: shell.startAction,
+                onStarted: () {
+                  shell
+                    ..startWithChecklist = false
+                    ..startWithScan = false
+                    ..startAction = null;
+                },
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _list(BuildContext context) {
     final store = context.watch<NotesStore>();
     final settings = context.watch<AppSettings>();
     final scheme = Theme.of(context).colorScheme;
@@ -323,7 +389,7 @@ class _NotesTabState extends State<NotesTab> {
       ),
       floatingActionButton: aboveNavBar(
         context,
-        _view is TrashView
+        _view is TrashView || _split
             ? null
             : FloatingActionButton(
                 tooltip: 'Notiță nouă',
@@ -382,12 +448,15 @@ class _NotesTabState extends State<NotesTab> {
                     itemBuilder: (_, i) => SwipeToDelete.note(
                       note: notes[i],
                       reminderOnly: _view is RemindersView,
-                      child: NoteRow(
-                        note: notes[i],
-                        showNotebook: _view is! NotebookView,
-                        onTap: () => openNote(context, notes[i]),
-                        onLongPress: () => showNoteActions(context, notes[i]),
-                        leading: _reminderCheck(notes[i]),
+                      child: _marked(
+                        notes[i],
+                        NoteRow(
+                          note: notes[i],
+                          showNotebook: _view is! NotebookView,
+                          onTap: () => openNote(context, notes[i]),
+                          onLongPress: () => showNoteActions(context, notes[i]),
+                          leading: _reminderCheck(notes[i]),
+                        ),
                       ),
                     ),
                   ),
@@ -445,16 +514,33 @@ class _NotesTabState extends State<NotesTab> {
             for (final n in list)
               SwipeToDelete.note(
                 note: n,
-                child: NoteRow(
-                  note: n,
-                  showNotebook: false,
-                  onTap: () => openNote(context, n),
-                  onLongPress: () => showNoteActions(context, n),
+                child: _marked(
+                  n,
+                  NoteRow(
+                    note: n,
+                    showNotebook: false,
+                    onTap: () => openNote(context, n),
+                    onLongPress: () => showNoteActions(context, n),
+                  ),
                 ),
               ),
           ],
         );
       },
+    );
+  }
+
+  /// Fundal colorat și dungă pe rândul notiței deschise alături.
+  Widget _marked(Note n, Widget row) {
+    if (!_split || _shell?.noteId != n.id) return row;
+    final scheme = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(
+        color: scheme.primary.withValues(alpha: 0.10),
+        border: Border(left: BorderSide(color: scheme.primary, width: 4)),
+      ),
+      child: row,
     );
   }
 
@@ -502,6 +588,35 @@ class _NotesTabState extends State<NotesTab> {
           ),
         );
       },
+    );
+  }
+}
+
+/// Panoul din dreapta când nu e aleasă nicio notiță.
+class _NoSelection extends StatelessWidget {
+  const _NoSelection();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Scaffold(
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.sticky_note_2_outlined,
+              size: 64,
+              color: scheme.primary.withValues(alpha: 0.5),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'Alege o notiță din listă',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

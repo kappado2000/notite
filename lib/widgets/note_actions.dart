@@ -5,12 +5,25 @@ import '../data/notes_store.dart';
 import '../models/note.dart';
 import '../models/notebook.dart';
 import '../screens/note_editor_screen.dart';
+import '../screens/shell.dart';
 import '../services/data_export.dart';
 import 'notebook_editor.dart';
 import 'pickers.dart';
 
-Future<void> openNote(BuildContext context, Note note) => Navigator.of(context)
-    .push(MaterialPageRoute(builder: (_) => NoteEditorScreen(noteId: note.id)));
+/// Meniul principal, dacă notița se poate deschide lângă listă (ecran lat
+/// și apelul vine din interiorul lui, nu dintr-un ecran pus deasupra).
+ShellController? _splitShell(BuildContext context) =>
+    MediaQuery.sizeOf(context).width >= kWideWidth
+    ? context.read<ShellController?>()
+    : null;
+
+Future<void> openNote(BuildContext context, Note note) async {
+  final shell = _splitShell(context);
+  if (shell != null) return shell.openNote(note.id);
+  await Navigator.of(
+    context,
+  ).push(MaterialPageRoute(builder: (_) => NoteEditorScreen(noteId: note.id)));
+}
 
 Future<void> createAndOpenNote(
   BuildContext context, {
@@ -18,15 +31,26 @@ Future<void> createAndOpenNote(
   String? tag,
   bool pinned = false,
   bool checklist = false,
+  bool scan = false,
+  String? action,
 }) async {
   final store = context.read<NotesStore>();
+  final shell = _splitShell(context);
   final note = await store.createNote(notebookId: notebookId, tag: tag);
   if (pinned) await store.togglePin(note);
+  if (shell != null) {
+    shell.openNote(note.id, checklist: checklist, scan: scan, action: action);
+    return;
+  }
   if (!context.mounted) return;
   await Navigator.of(context).push(
     MaterialPageRoute(
-      builder: (_) =>
-          NoteEditorScreen(noteId: note.id, startWithChecklist: checklist),
+      builder: (_) => NoteEditorScreen(
+        noteId: note.id,
+        startWithChecklist: checklist,
+        startWithScan: scan,
+        startAction: action,
+      ),
     ),
   );
 }
