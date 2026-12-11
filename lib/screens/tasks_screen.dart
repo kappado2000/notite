@@ -34,6 +34,11 @@ class _TasksScreenState extends State<TasksScreen> {
     lastDate: DateTime(2100),
   );
 
+  Future<void> _chooseDue() async {
+    final d = await _pickDate(_due);
+    if (d != null) setState(() => _due = d);
+  }
+
   Future<void> _add() async {
     final title = _new.text.trim();
     if (title.isEmpty) return;
@@ -172,14 +177,21 @@ class _TasksScreenState extends State<TasksScreen> {
                   suffixIcon: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      TextButton.icon(
-                        icon: const Icon(Icons.event_outlined, size: 18),
-                        label: Text(_due == null ? 'Termen' : formatDay(_due!)),
-                        onPressed: () async {
-                          final d = await _pickDate(_due);
-                          if (d != null) setState(() => _due = d);
-                        },
-                      ),
+                      if (MediaQuery.sizeOf(context).width < 600 &&
+                          _due == null)
+                        IconButton(
+                          tooltip: 'Termen',
+                          icon: const Icon(Icons.event_outlined),
+                          onPressed: _chooseDue,
+                        )
+                      else
+                        TextButton.icon(
+                          icon: const Icon(Icons.event_outlined, size: 18),
+                          label: Text(
+                            _due == null ? 'Termen' : formatDay(_due!),
+                          ),
+                          onPressed: _chooseDue,
+                        ),
                       IconButton(
                         tooltip: 'Important',
                         icon: Icon(

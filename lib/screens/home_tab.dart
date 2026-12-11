@@ -17,6 +17,9 @@ import '../widgets/note_card.dart';
 import '../widgets/notebook_editor.dart';
 import '../services/on_device_ai.dart';
 import 'ask_notes_screen.dart';
+import 'calendar_screen.dart';
+import 'deadlines_screen.dart';
+import 'tasks_screen.dart';
 import 'note_editor_screen.dart';
 import 'notes_tab.dart';
 import 'receipt_totals_screen.dart';
@@ -207,6 +210,9 @@ class _HomeTabState extends State<HomeTab> {
                 null,
                 SliverToBoxAdapter(child: _QuickActions(shell: shell)),
               ),
+              // pe telefon nu există meniu lateral: intrările stau aici
+              if (!wide)
+                _section(null, const SliverToBoxAdapter(child: PlanCards())),
               if (wide) ...[
                 _section(
                   const _Header('Lucrate recent'),
@@ -554,6 +560,57 @@ class _QuickActions extends StatelessWidget {
       MaterialPageRoute(
         builder: (_) => NoteEditorScreen(noteId: note.id, startWithScan: true),
       ),
+    );
+  }
+}
+
+/// Sarcini, Calendar și Scadențe pe pagina de start a telefonului.
+class PlanCards extends StatelessWidget {
+  const PlanCards({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    Widget card(IconData icon, String label, Widget screen) => Expanded(
+      child: Material(
+        color: scheme.primaryContainer,
+        borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: () =>
+              Navigator.of(context)
+                  .push(MaterialPageRoute(builder: (_) => screen)),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+            child: Column(
+              children: [
+                Icon(icon, color: scheme.onPrimaryContainer),
+                const SizedBox(height: 4),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      color: scheme.onPrimaryContainer,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    return Row(
+      children: [
+        card(Icons.check_circle_outline, 'Sarcini', const TasksScreen()),
+        const SizedBox(width: 8),
+        card(Icons.calendar_month_outlined, 'Calendar', const CalendarScreen()),
+        const SizedBox(width: 8),
+        card(Icons.event_busy_outlined, 'Scadențe', const DeadlinesScreen()),
+      ],
     );
   }
 }

@@ -56,7 +56,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
               }),
               child: Container(
                 height: 64,
-                padding: const EdgeInsets.all(6),
+                padding: const EdgeInsets.all(4),
                 decoration: d == today
                     ? BoxDecoration(
                         border: Border.all(color: scheme.primary, width: 2),
@@ -68,6 +68,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   children: [
                     Text(
                       '${d.day}',
+                      maxLines: 1,
+                      softWrap: false,
                       style: TextStyle(
                         fontWeight: d == today ? FontWeight.w700 : null,
                         color: inMonth
