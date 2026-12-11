@@ -375,9 +375,20 @@ bool hasOwnTitle(SecretItem i) {
           : '${keep.notes.trim()}\n\n$line';
     }
   }
-  // parola valabilă = cea schimbată cel mai recent; celelalte → istoric
+  // parola valabilă = cea schimbată cel mai recent; celelalte → istoric.
+  // O intrare doar importată are data importului, deci pare „nouă” deși
+  // parola poate fi veche: una pusă de tine (schimbată în Notițe sau salvată
+  // din browser) trece mereu înaintea ei.
+  int mine(SecretItem i) =>
+      i.passwordChangedAt.isAfter(i.createdAt) ||
+          i.notes.contains('extensia Notițe')
+      ? 1
+      : 0;
   final newest = [...group]
-    ..sort((a, b) => b.passwordChangedAt.compareTo(a.passwordChangedAt));
+    ..sort((a, b) {
+      final r = mine(b).compareTo(mine(a));
+      return r != 0 ? r : b.passwordChangedAt.compareTo(a.passwordChangedAt);
+    });
   final current = newest.first;
   if (keep.password != current.password) {
     keep.password = current.password;

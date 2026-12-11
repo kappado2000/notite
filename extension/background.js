@@ -439,11 +439,17 @@ function newLogin(url, username, password) {
 /// ca să nu alegi din greșeală parola veche. Cele mai noi primele.
 function newestPerUser(list) {
   const when = (i) => i.passwordChangedAt || i.updatedAt || i.createdAt || 0;
+  // o parolă pusă de tine (schimbată sau salvată din browser) bate una doar
+  // importată, care are data importului deși poate fi veche
+  const mine = (i) =>
+    (i.passwordChangedAt || 0) > (i.createdAt || 0) ||
+    (i.notes || '').includes('extensia Notițe');
+  const newer = (a, b) => mine(a) - mine(b) || when(a) - when(b);
   const best = new Map();
   for (const i of list) {
     const k = (i.username || '').trim().toLowerCase();
     const b = best.get(k);
-    if (!b || when(i) > when(b)) best.set(k, i);
+    if (!b || newer(i, b) > 0) best.set(k, i);
   }
   return [...best.values()].sort((a, b) => when(b) - when(a));
 }
