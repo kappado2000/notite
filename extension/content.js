@@ -126,7 +126,7 @@
         visible(el) &&
         el.value &&
         !isPasswordField(el) &&
-        (el.type === 'email' || /user|mail|login|identifier/.test(hints(el))),
+        (el.type === 'email' || /user|mail|login|identifier|account|acct|signin/.test(hints(el))),
     ) ?? null;
   }
 
@@ -997,7 +997,7 @@ const HEALTH_TIP = {
       return;
     }
     const isPw = isPasswordField(el);
-    const isUser = !isPw && el.matches(USER_SEL) && (passwordFields().length > 0 || /user|mail|login|email/i.test(`${el.name} ${el.id} ${el.autocomplete}`));
+    const isUser = !isPw && el.matches(USER_SEL) && (passwordFields().length > 0 || /user|mail|login|email|account|acct|signin/i.test(`${el.name} ${el.id} ${el.autocomplete}`));
     if (isPw || isUser) showMenu(el);
   }
 
@@ -1056,7 +1056,7 @@ const HEALTH_TIP = {
     if (!pws.length) {
       // pas intermediar: doar utilizatorul (ex. Google)
       const u = deepAll(scope ?? document, USER_SEL).find(
-        (el) => visible(el) && el.value && /mail|user|login|identifier|phone/i.test(`${el.name} ${el.id} ${el.autocomplete} ${el.type}`),
+        (el) => visible(el) && el.value && /mail|user|login|identifier|phone|account|acct|signin/i.test(`${el.name} ${el.id} ${el.autocomplete} ${el.type}`),
       );
       if (u) send({ type: 'usernameStep', username: u.value.trim() });
       return;
