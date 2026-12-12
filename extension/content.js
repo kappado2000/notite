@@ -164,9 +164,12 @@
   function limitFromText(el) {
     const RANGE = /(\d{1,2})\s*(?:-|–|—|până la|pana la|to)\s*(\d{2,3})\s*(?:de\s+)?(?:caractere|characters|chars)/i;
     const MAXIM = /(?:maxim(?:um)?|max\.?|cel mult|nu mai mult de|up to)\s*(\d{2,3})\s*(?:de\s+)?(?:caractere|characters|chars)/i;
+    // regula paginii: pattern="...{8,16}$"
+    const pm = (el.getAttribute('pattern') || '').match(/\{\d*,(\d+)\}\)*\$?\s*$/);
+    if (pm && +pm[1] >= 8) return +pm[1];
     let n = el;
     for (let i = 0; i < 6 && n; i++, n = n.parentElement) {
-      const t = (n.innerText || '').slice(0, 3000);
+      const t = `${n.innerText || ''} ${n.textContent || ''}`.slice(0, 4000);
       const m = t.match(RANGE);
       const v = m ? +m[2] : (t.match(MAXIM) || [])[1];
       if (v && +v >= 8) return +v;
