@@ -909,24 +909,32 @@ function yellowWhy(list, hm) {
   return out;
 }
 
-/// Verifică (în fundal, câte 8) parolele încă neverificate. Rezultatele
-/// (doar amprente SHA-1 → da/nu) stau în memorie, ca și seiful.
+/// Verifică (în fundal, câte 8) parolele neverificate sau verificate acum
+/// mai bine de o zi: una „curată” ieri poate apărea azi într-o scurgere.
+/// Rezultatele (doar amprente SHA-1 → da/nu) stau în memorie, ca și seiful.
+const RECHECK_MS = 24 * 60 * 60 * 1000;
 let checking = null;
 function checkBreaches(list) {
   if (checking) return checking;
   checking = (async () => {
-    const { breaches = {} } = await getS('breaches');
+    const { breaches = {}, breachAt = {} } = await getS('breaches', 'breachAt');
     const all = await Promise.all(
       list.filter((i) => i.password).map((i) => sha1Hex(i.password)),
     );
-    const todo = [...new Set(all)].filter((h) => !(h in breaches));
+    // o parolă deja găsită în scurgeri rămâne roșie: nu mai întrebăm
+    const todo = [...new Set(all)].filter(
+      (h) => breaches[h] !== true && !(Date.now() - (breachAt[h] ?? 0) < RECHECK_MS),
+    );
     for (let k = 0; k < todo.length; k += 8) {
       const part = todo.slice(k, k + 8);
       const res = await Promise.all(part.map(pwned));
       part.forEach((h, j) => {
-        if (res[j] !== null) breaches[h] = res[j];
+        if (res[j] !== null) {
+          breaches[h] = res[j];
+          breachAt[h] = Date.now();
+        }
       });
-      await S.set({ breaches });
+      await S.set({ breaches, breachAt });
     }
   })()
     .catch(() => {})
