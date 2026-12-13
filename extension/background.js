@@ -848,9 +848,12 @@ function fromExtension(sender) {
 /// id → 'red' | 'yellow' | 'green'. Se calculează din parola ACTUALĂ: după
 /// ce o înlocuiești cu una generată, avertizarea dispare singură.
 async function healthMap(list) {
+  // ca în aplicație: aparatele din casă (router, NAS) nu sunt pe internet,
+  // deci nu se numără la riscuri
+  const local = (i) => isLocalHost(hostOf(i.url || i.title || ''));
   const groups = new Map();
   for (const i of list) {
-    if (!i.password) continue;
+    if (!i.password || i.ignoreHealth || local(i)) continue;
     if (!groups.has(i.password)) groups.set(i.password, []);
     groups.get(i.password).push(i);
   }
@@ -861,7 +864,7 @@ async function healthMap(list) {
   const out = new Map();
   for (const i of list) {
     const h = i.password ? await sha1Hex(i.password) : '';
-    out.set(i.id, healthOf(i, reuse, breaches, h));
+    out.set(i.id, local(i) && !i.ignoreHealth ? '' : healthOf(i, reuse, breaches, h));
   }
   return out;
 }

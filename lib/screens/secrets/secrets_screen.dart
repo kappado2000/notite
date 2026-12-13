@@ -12,6 +12,7 @@ import '../../data/app_settings.dart';
 import '../../data/notes_store.dart';
 import '../../models/secret_item.dart';
 import '../../services/biometric_service.dart';
+import '../../services/breach_check.dart';
 import '../../services/csv_import.dart';
 import '../../services/firestore_sync.dart';
 import '../../services/password_tools.dart';
@@ -65,6 +66,25 @@ class SecretsScreen extends StatefulWidget {
 
 class _SecretsScreenState extends State<SecretsScreen>
     with WidgetsBindingObserver {
+  /// Conturile cu parola apărută în scurgeri (ca roșul din extensie).
+  int _compromised = 0;
+  int? _breachSignature;
+
+  void _checkCompromised(List<SecretItem> all) {
+    final signature = Object.hashAll([
+      for (final i in all) Object.hash(i.id, i.password, i.ignoreHealth),
+    ]);
+    if (signature == _breachSignature) return;
+    _breachSignature = signature;
+    BreachCheck()
+        .compromisedAccounts(all)
+        .then((n) {
+          if (mounted && n != _compromised) setState(() => _compromised = n);
+        })
+        // fără internet: cardul nu apare; se reîncearcă la altă deschidere
+        .catchError((_) {});
+  }
+
   bool _unlocked = false;
   bool _authOpened = false;
   bool _busy = false;
@@ -952,6 +972,7 @@ class _SecretsScreenState extends State<SecretsScreen>
             ...items.where((i) => i.isDeadCard),
           ];
     final report = PasswordReport.of(all);
+    _checkCompromised(all);
 
     // pe ecrane late conținutul nu se întinde pe tot monitorul
     return Center(
@@ -1044,6 +1065,29 @@ class _SecretsScreenState extends State<SecretsScreen>
                                         _type = SecretType.login;
                                         _category = LoginCategory.email;
                                       }),
+                                    ),
+                                  if (_compromised > 0)
+                                    (
+                                      icon: Icon(
+                                        Icons.gpp_bad_outlined,
+                                        size: 20,
+                                        color: scheme.error,
+                                      ),
+                                      count: _compromised,
+                                      color: scheme.error,
+                                      labels: const [
+                                        'Compromise',
+                                        'Parole compromise',
+                                        'Parole apărute în scurgeri de date',
+                                      ],
+                                      tooltip:
+                                          'Parole apărute în scurgeri de date',
+                                      onTap: () => Navigator.of(context).push(
+                                        MaterialPageRoute(
+                                          builder: (_) =>
+                                              const PasswordFixScreen(),
+                                        ),
+                                      ),
                                     ),
                                   if (report.problems > 0)
                                     (

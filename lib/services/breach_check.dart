@@ -3,6 +3,9 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 
+import '../models/secret_item.dart';
+import 'password_tools.dart';
+
 /// Verifică dacă o parolă apare în scurgeri de date publice
 /// (Have I Been Pwned, „k-anonymity”): se trimit DOAR primele 5 caractere
 /// din amprenta SHA-1 a parolei; parola și amprenta completă nu părăsesc
@@ -16,6 +19,30 @@ class BreachCheck {
   /// Comun tuturor verificărilor, cât rulează aplicația (doar în memorie):
   /// a doua deschidere a „Repară parolele” nu mai întreabă serviciul.
   static final _cache = <String, Map<String, int>>{};
+
+  /// Câte conturi au parola apărută în scurgeri (aceleași reguli ca în
+  /// „Repară parolele”: fără aparatele din casă și fără cele ignorate).
+  Future<int> compromisedAccounts(Iterable<SecretItem> items) async {
+    final byPassword = <String, int>{};
+    for (final i in items) {
+      if ((i.type == SecretType.login || i.type == SecretType.subscription) &&
+          i.password.isNotEmpty &&
+          !i.ignoreHealth &&
+          !isLocalAccount(i)) {
+        byPassword[i.password] = (byPassword[i.password] ?? 0) + 1;
+      }
+    }
+    final entries = byPassword.entries.toList();
+    var total = 0;
+    for (var k = 0; k < entries.length; k += 8) {
+      final batch = entries.skip(k).take(8).toList();
+      final counts = await Future.wait(batch.map((e) => timesPwned(e.key)));
+      for (var j = 0; j < batch.length; j++) {
+        if (counts[j] > 0) total += batch[j].value;
+      }
+    }
+    return total;
+  }
 
   static String sha1Hex(String password) =>
       sha1.convert(utf8.encode(password)).toString().toUpperCase();
