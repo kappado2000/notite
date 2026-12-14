@@ -1136,6 +1136,9 @@ const HEALTH_TIP = {
     if (info.result === 'new') {
       html = `🔑 Parola pentru <b>${esc(info.site)}</b>${who} a fost salvată în Notițe.
         <div class="row"><button class="sec" data-a="undo">Anulează</button><button class="pri" data-a="ok">OK</button></div>`;
+    } else if (info.result === 'updated' && info.authorized) {
+      html = `✓ Ai autorizat schimbarea parolei de acces a contului <b>${esc(info.site)}</b>${who}. Cea veche rămâne în istoric.
+        <div class="row"><button class="sec" data-a="undo">Anulează</button><button class="pri" data-a="ok">OK</button></div>`;
     } else if (info.result === 'updated') {
       html = `🔑 Parola nouă pentru <b>${esc(info.site)}</b>${who} a fost salvată în Notițe (cea veche rămâne în istoric).
         <div class="row"><button class="sec" data-a="undo">Anulează</button><button class="pri" data-a="ok">OK</button></div>`;

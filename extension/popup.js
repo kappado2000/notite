@@ -566,7 +566,7 @@ function makeRow(i, inGroup = false) {
       yes.addEventListener('click', async () => {
         const r = await send({ type: 'applyPending', id: i.id, keep: true });
         if (r?.error) return say(r.error, true);
-        say('Parola generată e acum cea actuală; cea veche e în istoric.');
+        say(`Ai autorizat schimbarea parolei de acces a contului ${i.title || i.username}. Cea veche e în istoric.`);
         await load(true);
       });
       bar.append(show, no, yes);
@@ -886,7 +886,7 @@ async function renderPending() {
       yes.onclick = async () => {
         try {
           await send({ type: 'savePending', index, save: true });
-          say('Salvat în Notițe.');
+          say(p.update ? 'Ai autorizat schimbarea parolei de acces a contului. Cea veche e în istoric.' : 'Salvat în Notițe.');
           renderPending();
           load(true);
         } catch (e) {

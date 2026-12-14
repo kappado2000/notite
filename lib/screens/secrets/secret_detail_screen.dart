@@ -623,10 +623,11 @@ class _PasswordHistory extends StatelessWidget {
       ..pendingPassword = '';
     await store.saveSecret(updated);
     messenger.showSnackBar(
-      const SnackBar(
+      SnackBar(
         content: Text(
-          'Parola aleasă e acum cea actuală (se completează de acum '
-          'înainte). Cea de până acum a trecut în „Parole anterioare”.',
+          'Ai autorizat schimbarea parolei de acces a contului '
+          '„${item.displayTitle}”. Cea de până acum a trecut în „Parole '
+          'anterioare”.',
         ),
       ),
     );

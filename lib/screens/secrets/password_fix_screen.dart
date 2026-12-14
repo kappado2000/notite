@@ -706,12 +706,21 @@ class _ChangeSheetState extends State<_ChangeSheet> {
     if (p.isEmpty) return;
     final store = context.read<NotesStore>();
     final nav = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
     // pe o copie: aplicația vede parola veche și o pune în istoric
     await store.saveSecret(
       widget.item.copy()
         ..password = p
         ..pendingPassword = ''
         ..ignoreHealth = false,
+    );
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          'Ai autorizat schimbarea parolei de acces a contului '
+          '„${widget.item.displayTitle}”.',
+        ),
+      ),
     );
     nav.pop(true);
   }
