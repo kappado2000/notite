@@ -184,6 +184,12 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Conturile compromise deja anunțate (doar id-urile).
+  List<String> get breachAlerted => List<String>.from(
+    (_box.get('breachAlerted') as List?) ?? const <String>[],
+  );
+  set breachAlerted(List<String> ids) => _box.put('breachAlerted', ids);
+
   /// Ultimul email folosit la logare, precompletat data viitoare.
   String get lastEmail => (_box.get('lastEmail') as String?) ?? '';
   set lastEmail(String v) => _box.put('lastEmail', v);

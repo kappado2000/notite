@@ -14,6 +14,7 @@ import '../../models/secret_item.dart';
 import '../../services/biometric_service.dart';
 import '../../services/breach_check.dart';
 import '../../services/csv_import.dart';
+import '../../services/reminder_service.dart';
 import '../../services/firestore_sync.dart';
 import '../../services/password_tools.dart';
 import '../../services/secret_helpers.dart';
@@ -70,16 +71,46 @@ class _SecretsScreenState extends State<SecretsScreen>
   int _compromised = 0;
   int? _breachSignature;
 
+  /// Anunță doar conturile compromise despre care n-ai mai fost anunțat.
+  Future<void> _alertNew(List<SecretItem> found) async {
+    final settings = context.read<AppSettings>();
+    final messenger = ScaffoldMessenger.of(context);
+    final known = settings.breachAlerted.toSet();
+    final fresh = found.where((i) => !known.contains(i.id)).toList();
+    settings.breachAlerted = [for (final i in found) i.id];
+    if (fresh.isEmpty) return;
+    final title = fresh.length == 1
+        ? 'Parolă compromisă'
+        : '${fresh.length} parole compromise';
+    final names = fresh.take(5).map((i) => i.displayTitle).join(', ');
+    final more = fresh.length > 5 ? ' și încă ${fresh.length - 5}' : '';
+    final body = '$names$more. Schimbă parola.';
+    final shown = await ReminderService.instance.showBreachAlert(title, body);
+    if (!shown) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('$title: $body'),
+          duration: const Duration(seconds: 12),
+        ),
+      );
+    }
+  }
+
   void _checkCompromised(List<SecretItem> all) {
     final signature = Object.hashAll([
+      DateTime.now().day, // o dată pe zi, chiar dacă nimic nu s-a schimbat
       for (final i in all) Object.hash(i.id, i.password, i.ignoreHealth),
     ]);
     if (signature == _breachSignature) return;
     _breachSignature = signature;
     BreachCheck()
         .compromisedAccounts(all)
-        .then((n) {
-          if (mounted && n != _compromised) setState(() => _compromised = n);
+        .then((found) {
+          if (!mounted) return;
+          if (found.length != _compromised) {
+            setState(() => _compromised = found.length);
+          }
+          _alertNew(found);
         })
         // fără internet: cardul nu apare; se reîncearcă la altă deschidere
         .catchError((_) {});

@@ -58,6 +58,20 @@ export async function pwned(hash) {
   }
 }
 
+/// Ce conturi compromise sunt NOI față de cele deja anunțate. [hashes]: id →
+/// amprentă; o parolă încă neverificată își păstrează starea de dinainte.
+export function newCompromised(list, hashes, breaches, alerted) {
+  const known = new Set(alerted);
+  const bad = list.filter((i) => breaches[hashes.get(i.id)] === true);
+  const unchecked = list.filter(
+    (i) => !(hashes.get(i.id) in breaches) && known.has(i.id),
+  );
+  return {
+    fresh: bad.filter((i) => !known.has(i.id)),
+    alerted: [...bad, ...unchecked].map((i) => i.id),
+  };
+}
+
 /// 'red' | 'yellow' | 'green' pentru fiecare parolă dintr-o listă.
 export function healthOf(item, reuseCount, breaches, hash) {
   if (!item.password) return '';

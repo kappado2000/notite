@@ -112,6 +112,34 @@ class ReminderService {
     }
   }
 
+  /// Alertă imediată: parole nou găsite în scurgeri (doar numele conturilor).
+  Future<bool> showBreachAlert(String title, String body) async {
+    if (!_ready) return false;
+    try {
+      await _requestPermissions();
+      await _plugin.show(
+        id: 'breach'.hashCode & 0x7fffffff,
+        title: title,
+        body: body,
+        notificationDetails: const NotificationDetails(
+          android: AndroidNotificationDetails(
+            'securitate',
+            'Securitate',
+            channelDescription: 'Parole apărute în scurgeri de date',
+            importance: Importance.high,
+            priority: Priority.high,
+          ),
+          iOS: DarwinNotificationDetails(),
+          windows: WindowsNotificationDetails(),
+        ),
+      );
+      return true;
+    } catch (e) {
+      debugPrint('ReminderService.showBreachAlert: $e');
+      return false;
+    }
+  }
+
   int _idForSecret(String id) => ('secret:$id').hashCode & 0x7fffffff;
 
   /// Cu câte zile înainte de expirare vine mementoul.

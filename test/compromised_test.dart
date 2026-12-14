@@ -25,13 +25,13 @@ void main() {
         200,
       ),
     );
-    final n = await BreachCheck(client: client).compromisedAccounts([
+    final found = await BreachCheck(client: client).compromisedAccounts([
       login('a', 'scursa-Test1'),
       login('b', 'scursa-Test1'),
       login('c', 'alta-Test2'),
       login('r', 'scursa-Test1', url: 'http://192.168.0.1'),
       login('i', 'scursa-Test1')..ignoreHealth = true,
     ]);
-    expect(n, 2);
+    expect(found.map((i) => i.id), ['a', 'b']);
   });
 }

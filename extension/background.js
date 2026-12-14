@@ -56,7 +56,7 @@ async function clockSkew() {
 async function totpCode(text) {
   return rawTotpCode(text, Date.now() + (await clockSkew()));
 }
-import { healthOf, sha1Hex, pwned, isWeak, isStrong, sharedPasswordIsSafe } from './lib/health.js';
+import { newCompromised, healthOf, sha1Hex, pwned, isWeak, isStrong, sharedPasswordIsSafe } from './lib/health.js';
 
 /// Blocare automată după atâtea minute fără folosire; 0 = niciodată
 /// (doar la închiderea browserului).
@@ -936,10 +936,56 @@ function checkBreaches(list) {
       });
       await S.set({ breaches, breachAt });
     }
+    await notifyCompromised(list);
   })()
     .catch(() => {})
     .finally(() => (checking = null));
   return checking;
+}
+
+/// Notificare Windows doar pentru conturile NOU compromise (numele
+/// contului, niciodată parola). Ținem minte pe disc doar id-urile anunțate.
+async function notifyCompromised(list) {
+  if (!chrome.notifications) return; // Safari nu are notificări de extensie
+  const mine = list.filter(
+    (i) =>
+      i.password &&
+      !i.ignoreHealth &&
+      !isLocalHost(hostOf(i.url || i.title || '')),
+  );
+  const hashes = new Map();
+  for (const i of mine) hashes.set(i.id, await sha1Hex(i.password));
+  const { breaches = {} } = await getS('breaches');
+  const { alerted = [] } = await L.get('alerted');
+  const r = newCompromised(mine, hashes, breaches, alerted);
+  await L.set({ alerted: r.alerted });
+  if (!r.fresh.length) return;
+  const names = r.fresh.slice(0, 5).map((i) => i.title || hostOf(i.url || '') || 'cont');
+  const more = r.fresh.length > 5 ? ` și încă ${r.fresh.length - 5}` : '';
+  chrome.notifications.create('breach', {
+    type: 'basic',
+    iconUrl: 'icons/128.png',
+    title: r.fresh.length === 1 ? 'Parolă compromisă' : `${r.fresh.length} parole compromise`,
+    message: `${names.join(', ')}${more}. Schimbă parola.`,
+    requireInteraction: true,
+  });
+}
+
+chrome.notifications?.onClicked.addListener((id) => {
+  if (id !== 'breach') return;
+  chrome.tabs.create({ url: 'https://notite-kappado.web.app/' });
+  chrome.notifications.clear(id);
+});
+
+/// Cât seiful e deblocat: cel mult o dată pe oră verificăm ce e nou.
+/// Nu prelungește deblocarea (nu apelează touch).
+async function periodicBreachCheck() {
+  const { alertAt = 0 } = await getS('alertAt');
+  if (Date.now() - alertAt < 60 * 60 * 1000) return;
+  const all = await items();
+  if (!all) return;
+  await S.set({ alertAt: Date.now() });
+  await checkBreaches(all);
 }
 
 function publicItem(i, url, health = '') {
@@ -1589,7 +1635,10 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
 
 chrome.alarms.create('lockCheck', { periodInMinutes: 1 });
 chrome.alarms.onAlarm.addListener(async (a) => {
-  if (a.name === 'lockCheck') await status();
+  if (a.name === 'lockCheck') {
+    const { unlocked } = await status();
+    if (unlocked) await periodicBreachCheck().catch(() => {});
+  }
   if (a.name === 'clearClipboard') await clearClipboard();
 });
 
