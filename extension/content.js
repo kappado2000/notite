@@ -103,7 +103,9 @@
   /// aria-label și eticheta (<label>) lui.
   function hints(el) {
     const labels = [...(el.labels ?? [])].map((l) => l.textContent).join(' ');
-    return `${el.name} ${el.id} ${el.autocomplete} ${el.placeholder} ${el.getAttribute('aria-label') || ''} ${labels}`.toLowerCase();
+    // lista derulantă: prima opțiune e de obicei „Luna” / „An”
+    const first = el instanceof HTMLSelectElement ? (el.options[0]?.textContent || '') : '';
+    return `${el.name} ${el.id} ${el.autocomplete} ${el.placeholder} ${el.getAttribute('aria-label') || ''} ${labels} ${first}`.toLowerCase();
   }
 
   /// Câmp de parolă — și când e afișat în clar (butonul „Arată”/„Ascunde” îl
@@ -1002,6 +1004,49 @@ const HEALTH_TIP = {
     setValue(el, wanted[0]);
   }
 
+  const visibleTxt = (el) => (el.textContent || '').trim();
+
+  /// Atingere ca de la mouse (pagina își deschide lista proprie).
+  function clickLike(el) {
+    for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
+      el.dispatchEvent(new MouseEvent(t, { bubbles: true, composed: true, cancelable: true, view: window }));
+    }
+  }
+
+  /// Listă derulantă făcută de pagină (nu <select>): o deschidem și
+  /// alegem opțiunea cu numărul căutat („08”, „8 - August”, „2029”, „29”).
+  function customPick(trigger, nums) {
+    clickLike(trigger);
+    setTimeout(() => {
+      const lead = (s) => {
+        const m = String(s).trim().match(/^0*(\d{1,4})(?!\d)/);
+        return m ? Number(m[1]) : NaN;
+      };
+      const opt = deepAll(document, '[role="option"], li, [class*="option"], [class*="item"], [data-value]').find(
+        (o) => visible(o) && visibleTxt(o).length <= 24 && nums.has(lead(visibleTxt(o))),
+      );
+      if (opt) clickLike(opt);
+    }, 180);
+  }
+
+  /// Listele „Luna” / „An” care nu sunt <select> nici <input>.
+  function fillCustomDropdowns(d) {
+    if (!pageHasCardNumber()) return;
+    const nums = {
+      month: new Set([Number(d.month)]),
+      year: new Set([Number(d.year), Number(d.year.slice(-2))]),
+    };
+    let delay = 0;
+    for (const el of deepAll(document, 'div,span,button,a,p')) {
+      if (!visible(el) || el.children.length > 2) continue;
+      const t = visibleTxt(el).toLowerCase();
+      const kind = /^(luna|ll|mm|month)$/.test(t) ? 'month' : /^(an|anul|aa|aaaa|yy|yyyy|year)$/.test(t) ? 'year' : '';
+      if (!kind) continue;
+      setTimeout(() => customPick(el, nums[kind]), delay);
+      delay += 400;
+    }
+  }
+
   /// Cât completăm cardul, atingerea căsuțelor nu redeschide meniul.
   let fillingCard = false;
 
@@ -1025,8 +1070,14 @@ const HEALTH_TIP = {
     const yy = d.year.slice(-2);
     const mm = d.month;
     for (const el of deepAll(document, 'input,select')) {
-      if (el.disabled || el.readOnly || !visible(el)) continue;
+      if (el.disabled || !visible(el)) continue;
       const k = ccKind(el);
+      if (el.readOnly) {
+        // listă derulantă a paginii, cu căsuță doar-citire
+        if (k === 'month') customPick(el, new Set([Number(mm)]));
+        else if (k === 'year') customPick(el, new Set([Number(d.year), Number(yy)]));
+        continue;
+      }
       if (k === 'number') setValue(el, d.number);
       else if (k === 'name' && d.holder) setValue(el, d.holder);
       else if (k === 'month') setChoice(el, [mm, String(Number(mm))]);
@@ -1044,6 +1095,7 @@ const HEALTH_TIP = {
         setValue(el, `${mm}${sep}${long ? d.year : yy}`);
       }
     }
+    fillCustomDropdowns(d);
   }
 
   function maybeShow(el) {
