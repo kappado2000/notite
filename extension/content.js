@@ -842,7 +842,21 @@ const HEALTH_TIP = {
     if (/exp.*month|month.*exp|luna.?expir|exp.?mm\b/.test(h)) return 'month';
     if (/exp.*year|year.*exp|anul.?expir|exp.?yy/.test(h)) return 'year';
     if (/expir|exp.?date|valabil|mm\s*\/\s*(yy|aa)|ll\s*\/\s*aa/.test(h)) return 'exp';
+    // „Luna” / „An” simple: doar pe o pagină care are și numărul cardului
+    // (altfel ar fi data nașterii etc.)
+    if (/\b(month|luna|mm|ll)\b/.test(h) && pageHasCardNumber()) return 'month';
+    if (/\b(year|an|anul|yy|yyyy|aa|aaaa)\b/.test(h) && pageHasCardNumber()) return 'year';
     return '';
+  }
+
+  function pageHasCardNumber() {
+    return deepAll(document, 'input').some((el) => {
+      const ac = (el.autocomplete || '').toLowerCase();
+      return (
+        ac.includes('cc-number') ||
+        /card.?num|cardnumber|cc.?num|num[aă]r(ul)?.?(de.?)?card|nr\.?.?card|credit.?card/.test(hints(el))
+      );
+    });
   }
 
   /// Banca din numele cardului → culorile cardulețului (fundal, text).
@@ -952,9 +966,17 @@ const HEALTH_TIP = {
   /// „2029”, „29”), sau căsuța completată direct.
   function setChoice(el, wanted) {
     if (el instanceof HTMLSelectElement) {
-      const opt = [...el.options].find((o) =>
-        wanted.some((w) => o.value.trim() === w || o.textContent.trim() === w),
-      );
+      // la fel de bun: „08 - August”, „8”, „2029”, „29” (număr de la început)
+      const nums = new Set(wanted.filter((w) => /^\d+$/.test(w)).map(Number));
+      const lead = (s) => {
+        const m = String(s).trim().match(/^0*(\d{1,4})(?!\d)/);
+        return m ? Number(m[1]) : NaN;
+      };
+      const opt =
+        [...el.options].find((o) =>
+          wanted.some((w) => o.value.trim() === w || o.textContent.trim() === w),
+        ) ??
+        [...el.options].find((o) => nums.has(lead(o.value)) || nums.has(lead(o.textContent)));
       if (!opt) return;
       el.value = opt.value;
       el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
@@ -992,7 +1014,13 @@ const HEALTH_TIP = {
       if (k === 'number') setValue(el, d.number);
       else if (k === 'name' && d.holder) setValue(el, d.holder);
       else if (k === 'month') setChoice(el, [mm, String(Number(mm))]);
-      else if (k === 'year') setChoice(el, [d.year, yy]);
+      else if (k === 'year') {
+        // căsuță de text: 2 sau 4 cifre, după cât lasă pagina
+        const short = el instanceof HTMLInputElement &&
+          (el.maxLength === 2 || (/yy|aa/.test(hints(el)) && !/yyyy|aaaa/.test(hints(el))));
+        if (el instanceof HTMLInputElement) setValue(el, short ? yy : d.year);
+        else setChoice(el, [d.year, yy]);
+      }
       else if (k === 'exp' && mm) {
         const h = hints(el);
         const long = /yyyy|aaaa/.test(h) || el.maxLength >= 7;
