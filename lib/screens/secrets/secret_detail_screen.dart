@@ -649,9 +649,8 @@ class _PasswordHistory extends StatelessWidget {
     messenger.showSnackBar(
       SnackBar(
         content: Text(
-          'Ai autorizat schimbarea parolei de acces a contului '
-          '„${item.displayTitle}”. Cea de până acum a trecut în „Parole '
-          'anterioare”.',
+          'Parola nouă pentru „${item.displayTitle}” a fost salvată. Cea de '
+          'până acum a trecut în „Parole anterioare”.',
         ),
       ),
     );

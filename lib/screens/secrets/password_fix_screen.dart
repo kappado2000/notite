@@ -717,8 +717,7 @@ class _ChangeSheetState extends State<_ChangeSheet> {
     messenger.showSnackBar(
       SnackBar(
         content: Text(
-          'Ai autorizat schimbarea parolei de acces a contului '
-          '„${widget.item.displayTitle}”.',
+          'Parola nouă pentru „${widget.item.displayTitle}” a fost salvată.',
         ),
       ),
     );

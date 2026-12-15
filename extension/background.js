@@ -585,7 +585,6 @@ async function applyPending(id, keep) {
     }
   }
   await touch();
-  if (keep) notifyAuthorized(i.title || hostOf(i.url || '') || 'ales', i.username);
   return { ok: true };
 }
 
@@ -995,17 +994,6 @@ async function periodicBreachCheck() {
   if (!all) return;
   await S.set({ alertAt: Date.now() });
   await checkBreaches(all);
-}
-
-/// Confirmarea după ce ai aprobat tu o schimbare de parolă: apare și ca
-/// notificare Windows (dacă n-ai fost tu, o vezi). Fără parolă în ea.
-function notifyAuthorized(site, username) {
-  chrome.notifications?.create(`pw-${Date.now()}`, {
-    type: 'basic',
-    iconUrl: 'icons/128.png',
-    title: 'Ai autorizat schimbarea parolei',
-    message: `Parola de acces a contului ${site}${username ? ` (${username})` : ''} a fost schimbată în Notițe.`,
-  });
 }
 
 function publicItem(i, url, health = '') {
@@ -1450,8 +1438,7 @@ async function handle(msg, sender) {
       for (const [n, p] of pending.entries()) {
         if (n === msg.index) {
           if (msg.save) {
-            const r = await saveCredential(p.url, p.username, p.password);
-            if (r?.result === 'updated') notifyAuthorized(hostOf(p.url), p.username);
+            await saveCredential(p.url, p.username, p.password);
           }
         } else keep.push(p);
       }
@@ -1641,9 +1628,7 @@ async function handle(msg, sender) {
       pending.splice(idx, 1);
       await S.set({ pending });
       await updateBadge();
-      if (r?.result !== 'updated') return r;
-      notifyAuthorized(hostOf(p.url), p.username);
-      return { ...r, authorized: true, username: p.username };
+      return r;
     }
   }
   return null;
