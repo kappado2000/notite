@@ -31,6 +31,8 @@ import 'password_generator_sheet.dart';
 import 'password_health_screen.dart';
 import 'pin_setup.dart';
 import 'secret_detail_screen.dart';
+import 'send_secrets_screen.dart';
+import '../../services/secrets_transfer.dart';
 import 'secret_edit_screen.dart';
 import 'secrets_trash_screen.dart';
 import 'authenticator_screen.dart';
@@ -675,6 +677,72 @@ class _SecretsScreenState extends State<SecretsScreen>
     }
   }
 
+  /// Parole primite de la altcineva (fișier criptat cu parola de transfer).
+  Future<void> _importTransfer() async {
+    final store = context.read<NotesStore>();
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final files = await FilePicker.pickFiles(type: FileType.any);
+      if (files.isEmpty || !mounted) return;
+      final bytes = await files.first.readAsBytes();
+      if (!mounted) return;
+      final pass = await askTransferPassword(
+        context,
+        title: 'Parole primite',
+        text: 'Scrie parola de transfer pe care ți-a spus-o cine ți-a trimis fișierul.',
+      );
+      if (pass == null || !mounted) return;
+      final r = await SecretsTransfer.read(
+        bytes,
+        pass,
+        existing: store.allSecrets,
+      );
+      if (!mounted) return;
+      if (r.items.isEmpty) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text('Nimic nou: ${r.skipped} erau deja în contul tău.'),
+          ),
+        );
+        return;
+      }
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          icon: const Icon(Icons.download_done_outlined),
+          title: const Text('Adaugi parolele primite?'),
+          content: Text(
+            '${r.items.length} '
+            '${r.items.length == 1 ? 'intrare nouă' : 'intrări noi'}'
+            '${r.skipped > 0 ? '; ${r.skipped} erau deja la tine și rămân cum sunt' : ''}.'
+            '\n\nDupă import, șterge fișierul primit.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Anulează'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Adaugă'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true) return;
+      await store.addSecrets(r.items);
+      messenger.showSnackBar(
+        SnackBar(content: Text('${r.items.length} intrări adăugate.')),
+      );
+    } on FormatException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(content: Text('Nu am putut citi fișierul: $e')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     // Tocmai deblocat (sau setarea s-a schimbat): pornește numărătoarea.
@@ -754,6 +822,14 @@ class _SecretsScreenState extends State<SecretsScreen>
               onSelected: (v) {
                 if (v == 'generate') _generatePassword();
                 if (v == 'import') _importCsv();
+                if (v == 'sendOther') {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const SendSecretsScreen(),
+                    ),
+                  );
+                }
+                if (v == 'receiveOther') _importTransfer();
                 if (v == 'compare') _compareCsv();
                 if (v == 'exportGoogle') _exportGoogle();
                 if (v == 'autolock') _chooseAutoLock();
@@ -811,6 +887,22 @@ class _SecretsScreenState extends State<SecretsScreen>
                       '${context.read<NotesStore>().trashedSecrets.length} '
                       'în coș (30 de zile)',
                     ),
+                  ),
+                ),
+                const PopupMenuItem(
+                  value: 'sendOther',
+                  child: ListTile(
+                    leading: Icon(Icons.outbox_outlined),
+                    title: Text('Trimite parole în alt cont'),
+                    subtitle: Text('Alegi parolele; fișier criptat pentru ea'),
+                  ),
+                ),
+                const PopupMenuItem(
+                  value: 'receiveOther',
+                  child: ListTile(
+                    leading: Icon(Icons.move_to_inbox_outlined),
+                    title: Text('Primește parole'),
+                    subtitle: Text('Din fișierul trimis de altcineva'),
                   ),
                 ),
                 const PopupMenuItem(

@@ -3,7 +3,6 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:hive/hive.dart';
 import 'package:intl/intl.dart';
@@ -193,7 +192,7 @@ class FullBackup {
     return [for (var i = 0; i < n; i++) r.nextInt(256)];
   }
 
-  @visibleForTesting
+  /// Criptează un document cu o parolă (backup, parole trimise).
   static Future<Uint8List> encryptWithPassword(
     Map<String, dynamic> data,
     String password,
