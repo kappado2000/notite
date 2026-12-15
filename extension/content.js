@@ -358,6 +358,7 @@
       .fav.card { background: transparent; font-size: 18px; }
       .ccart { flex: none; position: relative; width: 54px; height: 34px; border-radius: 5px;
         box-shadow: 0 1px 3px rgba(0,0,0,.35), inset 0 0 0 1px rgba(255,255,255,.18); overflow: hidden; }
+      .ccart img.art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
       .ccart .bk { position: absolute; left: 4px; top: 3px; font-size: 7.5px; font-weight: 800; letter-spacing: .2px; }
       .ccart .vs { position: absolute; right: 4px; bottom: 2px; font-size: 10px; font-weight: 900; font-style: italic; letter-spacing: .3px; }
       .ccart .mc { position: absolute; right: 4px; bottom: 4px; width: 20px; height: 12px; }
@@ -883,7 +884,7 @@ const HEALTH_TIP = {
           : c.brand === 'Amex'
             ? '<span class="vs">AMEX</span>'
             : '';
-    return `<span class="ccart" style="background:linear-gradient(135deg,${c1},${c2});color:${fg}"><span class="bk">${esc(b ? b[1] : '')}</span>${mark}</span>`;
+    return `<span class="ccart" data-art="${esc(c.art || '')}" style="background:linear-gradient(135deg,${c1},${c2});color:${fg}"><span class="bk">${esc(b ? b[1] : '')}</span>${mark}</span>`;
   }
 
   /// Expirat: după ultima zi a lunii de pe card.
@@ -932,6 +933,15 @@ const HEALTH_TIP = {
               `<div class="item acc${c.expired ? ' expired' : ''}" tabindex="0" data-card="${esc(c.id)}">${cardArt(c)}<span class="txt"><span class="t">${esc(c.title)}</span><span class="s">${esc(`${c.brand} ••${c.last4}${c.expiry ? ` • ${c.expiry}` : ''}`)}${c.expired ? ` · <b class="exp">${c.cancelled ? 'anulat' : 'expirat'}</b>` : ''}</span></span></div>`,
           )
           .join('');
+      // imaginea cardului, dacă pagina o lasă să se încarce (altfel rămâne
+      // cardulețul desenat)
+      for (const el of menu.querySelectorAll('.ccart[data-art]')) {
+        if (!el.dataset.art) continue;
+        const im = new Image();
+        im.className = 'art';
+        im.onload = () => el.append(im);
+        im.src = el.dataset.art;
+      }
     }
     place(field);
     menu.hidden = false;

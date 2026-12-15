@@ -4,6 +4,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:image/image.dart' as img;
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:provider/provider.dart';
@@ -13,6 +14,7 @@ import 'data/app_settings.dart';
 import 'data/notes_store.dart';
 import 'models/secret_item.dart';
 import 'screens/shell.dart';
+import 'services/card_art.dart';
 import 'services/note_pdf.dart';
 import 'session.dart';
 
@@ -46,6 +48,46 @@ Future<void> main() async {
 }
 
 /// Date demonstrative pentru previzualizare (doar la primul start).
+/// Imagine de test pentru card (în aplicație o pui tu, ex. din Google Pay).
+Future<String> _demoCardArt() async {
+  final im = img.Image(width: 640, height: 404);
+  for (var y = 0; y < im.height; y++) {
+    for (var x = 0; x < im.width; x++) {
+      final t = (x + y) / (im.width + im.height);
+      im.setPixelRgb(
+        x,
+        y,
+        (20 + 60 * t).round(),
+        (40 + 90 * t).round(),
+        (110 + 120 * t).round(),
+      );
+    }
+  }
+  img.fillCircle(
+    im,
+    x: 520,
+    y: 330,
+    radius: 52,
+    color: img.ColorRgb8(235, 0, 27),
+  );
+  img.fillCircle(
+    im,
+    x: 580,
+    y: 330,
+    radius: 52,
+    color: img.ColorRgb8(247, 158, 27),
+  );
+  img.fillRect(
+    im,
+    x1: 50,
+    y1: 60,
+    x2: 140,
+    y2: 120,
+    color: img.ColorRgb8(220, 190, 110),
+  );
+  return (await CardArt.fromBytes(img.encodePng(im))) ?? '';
+}
+
 Future<void> _seedDemo(NotesStore store) async {
   final work = await store.createNotebook('Muncă', emoji: '💼');
   final home = await store.createNotebook('Acasă', emoji: '🏠');
@@ -205,7 +247,8 @@ Future<void> _seedDemo(NotesStore store) async {
     ..cardHolder = 'ION POPESCU'
     ..cardNumber = '4111 1111 1111 1111'
     ..cardExpiry = '08/29'
-    ..cardCvv = '123';
+    ..cardCvv = '123'
+    ..cardArt = await _demoCardArt();
   final iban = store.newSecret(SecretType.bank)
     ..title = 'Cont salariu'
     ..holder = 'Ion Popescu'

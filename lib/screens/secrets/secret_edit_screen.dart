@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../data/notes_store.dart';
 import '../../models/attachment.dart';
 import '../../models/secret_item.dart';
+import '../../services/card_art.dart';
 import '../../services/card_parser.dart';
 import '../../services/id_card_parser.dart';
 import '../../services/password_tools.dart';
@@ -34,6 +35,7 @@ class _SecretEditScreenState extends State<SecretEditScreen> {
   final _form = GlobalKey<FormState>();
   late final SecretItem _i = widget.item;
   bool _showSites = false;
+  late String _cardArt = _i.cardArt;
   late final NotesStore _store = context.read<NotesStore>();
   late final Map<String, TextEditingController> _c = {
     for (final e in {
@@ -160,6 +162,7 @@ class _SecretEditScreenState extends State<SecretEditScreen> {
       ..cardExpiry = _v('cardExpiry')
       ..cardCvv = _v('cardCvv')
       ..cardPin = _v('cardPin')
+      ..cardArt = _cardArt
       ..holder = _v('holder')
       ..bankName = _v('bankName')
       ..iban = _v('iban').isEmpty ? '' : formatIban(_v('iban'))
@@ -738,6 +741,69 @@ class _SecretEditScreenState extends State<SecretEditScreen> {
     return ibanValid(s) ? null : 'IBAN invalid — verifică cifrele';
   }
 
+  /// Imaginea cardului: o poză sau o captură (ex. din Google Pay).
+  Widget _cardArtField() {
+    final bytes = _cardArt.isEmpty ? null : CardArt.decode(_cardArt);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: bytes == null
+                ? Container(
+                    width: 112,
+                    height: 70,
+                    color: Theme.of(context).colorScheme.surfaceContainerHigh,
+                    child: const Icon(Icons.credit_card_outlined),
+                  )
+                : Image.memory(
+                    bytes,
+                    width: 112,
+                    height: 70,
+                    fit: BoxFit.cover,
+                  ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.image_outlined),
+                  label: Text(bytes == null ? 'Imagine card' : 'Schimbă'),
+                  onPressed: _pickCardArt,
+                ),
+                if (bytes != null)
+                  TextButton(
+                    onPressed: () => setState(() => _cardArt = ''),
+                    child: const Text('Elimină'),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _pickCardArt() async {
+    try {
+      final files = await FilePicker.pickFiles(type: FileType.image);
+      if (files.isEmpty) return;
+      final art = await CardArt.fromBytes(await files.first.readAsBytes());
+      if (!mounted) return;
+      if (art == null) {
+        _toast('Fișierul ales nu e o imagine.');
+        return;
+      }
+      setState(() => _cardArt = art);
+    } catch (e) {
+      if (mounted) _toast('Nu am putut încărca imaginea: $e');
+    }
+  }
+
   List<Widget> _typeFields() => switch (_type) {
     SecretType.login => [
       _usernameField('Utilizator / email'),
@@ -782,6 +848,7 @@ class _SecretEditScreenState extends State<SecretEditScreen> {
       ], (v) => _category = v),
     ],
     SecretType.card => [
+      _cardArtField(),
       _readButton(),
       CheckboxListTile(
         contentPadding: EdgeInsets.zero,

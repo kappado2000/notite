@@ -786,6 +786,13 @@ function parseExpiry(s) {
 }
 
 /// Ce vede fereastra extensiei / meniul de plată (fără numere întregi).
+/// Imaginea cardului doar dacă e un JPEG în text, de mărime rezonabilă.
+function safeArt(a) {
+  return typeof a === 'string' && a.length <= 60000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(a)
+    ? a
+    : '';
+}
+
 function publicExtra(i) {
   const base = { id: i.id, type: i.type, title: i.title || '' };
   if (i.type === 'card') {
@@ -794,6 +801,7 @@ function publicExtra(i) {
       ...base,
       title: base.title || cardBrand(d),
       brand: cardBrand(d),
+      art: safeArt(i.cardArt),
       last4: d.slice(-4),
       holder: i.cardHolder || '',
       expiry: i.cardExpiry || '',

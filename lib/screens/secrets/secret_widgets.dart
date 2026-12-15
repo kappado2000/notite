@@ -7,6 +7,7 @@ import '../../data/app_settings.dart';
 import '../../data/notes_store.dart';
 import '../../models/attachment.dart';
 import '../../models/secret_item.dart';
+import '../../services/card_art.dart';
 import '../../services/file_opener.dart';
 import '../../services/password_tools.dart';
 import '../../services/secret_helpers.dart';
@@ -92,6 +93,22 @@ class SecretAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final letter = _letter(context);
+    if (item.type == SecretType.card && item.cardArt.isNotEmpty) {
+      final bytes = CardArt.decode(item.cardArt);
+      if (bytes != null) {
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(radius * 0.22),
+          child: Image.memory(
+            bytes,
+            width: radius * 2 * 1.586,
+            height: radius * 2,
+            fit: BoxFit.cover,
+            gaplessPlayback: true,
+            errorBuilder: (_, _, _) => letter,
+          ),
+        );
+      }
+    }
     if (item.type != SecretType.login && item.type != SecretType.subscription) {
       return letter;
     }

@@ -7,6 +7,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import '../../data/notes_store.dart';
 import '../../models/secret_item.dart';
 import '../../services/breach_check.dart';
+import '../../services/card_art.dart';
 import '../../services/password_tools.dart';
 import '../../services/recovery_codes.dart';
 import '../../services/totp.dart';
@@ -289,12 +290,35 @@ class SecretDetailScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(8, 8, 8, 32),
         children: [
+          if (item.type == SecretType.card &&
+              CardArt.decode(item.cardArt) != null)
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 340),
+                  child: AspectRatio(
+                    aspectRatio: 1.586,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: Image.memory(
+                        CardArt.decode(item.cardArt)!,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
             child: Row(
               children: [
-                SecretAvatar(item: item, radius: 24),
-                const SizedBox(width: 14),
+                if (item.type != SecretType.card ||
+                    CardArt.decode(item.cardArt) == null) ...[
+                  SecretAvatar(item: item, radius: 24),
+                  const SizedBox(width: 14),
+                ],
                 Expanded(
                   child: Text(
                     item.type.label,

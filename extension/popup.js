@@ -115,6 +115,12 @@ function cardArt(e) {
   bk.className = 'bk';
   bk.textContent = b ? b[1] : '';
   art.append(bk);
+  if (e.art) {
+    const im = new Image();
+    im.className = 'art';
+    im.onload = () => art.append(im);
+    im.src = e.art;
+  }
   if (e.brand === 'Visa' || e.brand === 'Amex') {
     const v = document.createElement('span');
     v.className = 'vs';

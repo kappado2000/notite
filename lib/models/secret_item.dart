@@ -132,6 +132,7 @@ class SecretItem {
     this.cardExpiry = '',
     this.cardCvv = '',
     this.cardPin = '',
+    this.cardArt = '',
     this.cancelled = false,
     this.wifiSecurity = 'WPA',
     this.wifiHidden = false,
@@ -198,6 +199,9 @@ class SecretItem {
   String cardExpiry;
   String cardCvv;
   String cardPin;
+
+  /// Imaginea cardului (data:image/jpeg;base64,…), ca în Google Pay.
+  String cardArt;
 
   /// Card anulat (bifat de user): rămâne salvat, dar la coada listei.
   bool cancelled;
@@ -380,6 +384,7 @@ class SecretItem {
     'password': password,
     'totp': totp,
     if (recoveryCodes.isNotEmpty) 'recoveryCodes': recoveryCodes,
+    if (cardArt.isNotEmpty) 'cardArt': cardArt,
     'cardHolder': cardHolder,
     'cardNumber': cardNumber,
     'cardExpiry': cardExpiry,
@@ -444,6 +449,7 @@ class SecretItem {
       password: s('password'),
       totp: s('totp'),
       recoveryCodes: s('recoveryCodes'),
+      cardArt: s('cardArt'),
       cardHolder: s('cardHolder'),
       cardNumber: s('cardNumber'),
       cardExpiry: s('cardExpiry'),
