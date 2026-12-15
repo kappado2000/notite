@@ -944,9 +944,11 @@ const HEALTH_TIP = {
       const named = (x) => (x.title && x.title !== x.brand ? 1 : 0);
       if (!o || key(c) > key(o) || (key(c) === key(o) && named(c) > named(o))) best.set(k, c);
     }
-    return [...best.values()]
-      .map((c) => ({ ...c, expired: !!c.cancelled || cardExpired(c.expiry) }))
-      .sort((a, b) => Number(a.expired) - Number(b.expired));
+    // la plată: doar cardurile bune; anulate / expirate nu se mai arată
+    // (și cele cu „anulat” în nume, chiar dacă nu au bifa „anulat”)
+    return [...best.values()].filter(
+      (c) => !c.cancelled && !/anulat|cancel/i.test(c.title || '') && !cardExpired(c.expiry),
+    );
   }
 
   async function showCardMenu(field) {
