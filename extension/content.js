@@ -358,7 +358,7 @@
       .fav.card { background: transparent; font-size: 18px; }
       .ccart { flex: none; position: relative; width: 54px; height: 34px; border-radius: 5px;
         box-shadow: 0 1px 3px rgba(0,0,0,.35), inset 0 0 0 1px rgba(255,255,255,.18); overflow: hidden; }
-      .ccart img.art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+      .ccart img.art, .ccart canvas.art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
       .ccart .bk { position: absolute; left: 4px; top: 3px; font-size: 7.5px; font-weight: 800; letter-spacing: .2px; }
       .ccart .vs { position: absolute; right: 4px; bottom: 2px; font-size: 10px; font-weight: 900; font-style: italic; letter-spacing: .3px; }
       .ccart .mc { position: absolute; right: 4px; bottom: 4px; width: 20px; height: 12px; }
@@ -882,6 +882,25 @@ const HEALTH_TIP = {
     [/first bank/i, 'First Bank', '#00205b', '#2b4f9a', '#fff'],
   ];
 
+  /// Pune imaginea cardului pe un <canvas>. Un <img> cu data: e oprit de
+  /// politica de securitate (CSP) a unor site-uri; createImageBitmap nu e.
+  async function drawArt(el, dataUrl) {
+    try {
+      const bin = atob(dataUrl.split(',')[1] || '');
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const bmp = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }));
+      const cv = document.createElement('canvas');
+      cv.className = 'art';
+      cv.width = 160;
+      cv.height = Math.round((160 * bmp.height) / bmp.width);
+      cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+      el.append(cv);
+    } catch (_) {
+      /* rămâne cardulețul desenat */
+    }
+  }
+
   /// Cardulețul desenat: culoarea băncii, numele ei sus, emblema jos.
   function cardArt(c) {
     const b = BANKS.find(([re]) => re.test(`${c.title} ${c.holder || ''}`));
@@ -951,10 +970,7 @@ const HEALTH_TIP = {
       // cardulețul desenat)
       for (const el of menu.querySelectorAll('.ccart[data-art]')) {
         if (!el.dataset.art) continue;
-        const im = new Image();
-        im.className = 'art';
-        im.onload = () => el.append(im);
-        im.src = el.dataset.art;
+        drawArt(el, el.dataset.art);
       }
     }
     place(field);
