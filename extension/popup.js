@@ -612,7 +612,7 @@ function oldPasswords(history) {
     line.append(
       value,
       when,
-      button('👁', 'Arată / ascunde', () => {
+      button('👁️', 'Arată / ascunde', () => {
         value.textContent = value.textContent === h.password ? '••••••••' : h.password;
       }),
       button('📋', 'Copiază parola veche', async () => {
