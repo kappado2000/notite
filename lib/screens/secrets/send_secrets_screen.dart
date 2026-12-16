@@ -16,70 +16,82 @@ Future<String?> askTransferPassword(
   final a = TextEditingController();
   final b = TextEditingController();
   String? err;
+  var visible = false;
   return showDialog<String>(
     context: context,
     builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setS) => AlertDialog(
-        icon: const Icon(Icons.vpn_key_outlined),
-        title: Text(title),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(text),
-              const SizedBox(height: 12),
-              TextField(
-                controller: a,
-                obscureText: true,
-                autocorrect: false,
-                decoration: const InputDecoration(
-                  labelText: 'Parola de transfer',
-                ),
-              ),
-              if (confirm)
+      builder: (ctx, setS) {
+        final eye = IconButton(
+          icon: Icon(visible ? Icons.visibility_off : Icons.visibility),
+          tooltip: visible ? 'Ascunde parola' : 'Arată parola',
+          onPressed: () => setS(() => visible = !visible),
+        );
+        return AlertDialog(
+          icon: const Icon(Icons.vpn_key_outlined),
+          title: Text(title),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(text),
+                const SizedBox(height: 12),
                 TextField(
-                  controller: b,
-                  obscureText: true,
+                  controller: a,
+                  obscureText: !visible,
                   autocorrect: false,
-                  decoration: const InputDecoration(labelText: 'Repetă parola'),
-                ),
-              if (err != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                    err!,
-                    style: TextStyle(color: Theme.of(ctx).colorScheme.error),
+                  decoration: InputDecoration(
+                    labelText: 'Parola de transfer',
+                    suffixIcon: eye,
                   ),
                 ),
-            ],
+                if (confirm)
+                  TextField(
+                    controller: b,
+                    obscureText: !visible,
+                    autocorrect: false,
+                    decoration: InputDecoration(
+                      labelText: 'Repetă parola',
+                      suffixIcon: eye,
+                    ),
+                  ),
+                if (err != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      err!,
+                      style: TextStyle(color: Theme.of(ctx).colorScheme.error),
+                    ),
+                  ),
+              ],
+            ),
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Anulează'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (confirm &&
-                  a.text.length < SecretsTransfer.minPasswordLength) {
-                setS(
-                  () => err =
-                      'Minim ${SecretsTransfer.minPasswordLength} caractere.',
-                );
-              } else if (confirm && a.text != b.text) {
-                setS(() => err = 'Parolele nu sunt la fel.');
-              } else if (a.text.isEmpty) {
-                setS(() => err = 'Scrie parola.');
-              } else {
-                Navigator.pop(ctx, a.text);
-              }
-            },
-            child: const Text('Continuă'),
-          ),
-        ],
-      ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Anulează'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (confirm &&
+                    a.text.length < SecretsTransfer.minPasswordLength) {
+                  setS(
+                    () => err =
+                        'Minim ${SecretsTransfer.minPasswordLength} caractere.',
+                  );
+                } else if (confirm && a.text != b.text) {
+                  setS(() => err = 'Parolele nu sunt la fel.');
+                } else if (a.text.isEmpty) {
+                  setS(() => err = 'Scrie parola.');
+                } else {
+                  Navigator.pop(ctx, a.text);
+                }
+              },
+              child: const Text('Continuă'),
+            ),
+          ],
+        );
+      },
     ),
   );
 }
