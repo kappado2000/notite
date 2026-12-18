@@ -233,11 +233,16 @@ String _domainLabel(String host) {
 
 /// Utilizatorul pentru comparare: „dr_monipop@yahoo.com” pe Yahoo e tot
 /// „dr_monipop”.
-String _userKey(String username, String site) {
+String _userKey(String username, String site, String host) {
   final u = username.trim().toLowerCase();
   final at = u.indexOf('@');
-  if (at > 0 && _domainLabel(u.substring(at + 1)) == site) {
-    return u.substring(0, at);
+  if (at > 0) {
+    final domain = u.substring(at + 1);
+    // „@yahoo.ro” pe yahoo.com e altă adresă decât „@yahoo.com”
+    if (_domainLabel(domain) == site &&
+        (host.isEmpty || host == domain || host.endsWith('.$domain'))) {
+      return u.substring(0, at);
+    }
   }
   return u;
 }
@@ -247,20 +252,28 @@ String _userKey(String username, String site) {
 SecretItem? findSameAccount(Iterable<SecretItem> items, SecretItem candidate) {
   if (candidate.username.trim().isEmpty) return null;
   final key = _dupKey(candidate);
-  for (final i in items) {
-    if (i.type == SecretType.login &&
-        i.id != candidate.id &&
-        _dupKey(i) == key) {
-      return i;
-    }
+  final same = [
+    for (final i in items)
+      if (i.type == SecretType.login &&
+          i.id != candidate.id &&
+          _dupKey(i) == key)
+        i,
+  ];
+  // mai multe (cds.exemplu.ro și exemplu.ro): întâi cel de pe aceeași adresă
+  final host = _plainHost(candidate.url);
+  for (final i in same) {
+    if (_plainHost(i.url) == host) return i;
   }
-  return null;
+  return same.firstOrNull;
 }
+
+String _plainHost(String url) =>
+    hostOf(url).split(':').first.replaceFirst(RegExp(r'^www\.'), '');
 
 /// Cheia unui cont pentru dubluri: același site (de bază) și utilizator.
 String _dupKey(SecretItem i) {
   final site = siteBase(i);
-  final user = _userKey(i.username, site);
+  final user = _userKey(i.username, site, _plainHost(i.url));
   // același site + același utilizator = același cont, chiar dacă parolele
   // diferă (o copie veche, ex. din import). Fără utilizator nu putem ști,
   // deci atunci doar parola identică le face dubluri.
@@ -296,7 +309,31 @@ List<List<SecretItem>> duplicateGroups(Iterable<SecretItem> items) {
     group.removeWhere(auto.contains);
     if (group.isEmpty) by.remove(k);
   }
-  return by.values.where((g) => g.length > 1).toList();
+  return by.values.expand(_splitByName).where((g) => g.length > 1).toList();
+}
+
+/// Intrările cu nume DIFERITE puse de om („cds.exemplu.ro Adi” și
+/// „exemplu.ro Adi”) sunt conturi separate: nu se unesc. Cele cu nume luat
+/// din adresă se alătură contului de pe aceeași adresă.
+Iterable<List<SecretItem>> _splitByName(List<SecretItem> group) {
+  final named = <String, List<SecretItem>>{};
+  final auto = <SecretItem>[];
+  for (final i in group) {
+    if (hasOwnTitle(i)) {
+      named.putIfAbsent(i.title.trim().toLowerCase(), () => []).add(i);
+    } else {
+      auto.add(i);
+    }
+  }
+  if (named.length < 2) return [group];
+  final rest = <SecretItem>[];
+  for (final a in auto) {
+    final at = named.values
+        .where((l) => l.any((i) => _plainHost(i.url) == _plainHost(a.url)))
+        .toList();
+    at.length == 1 ? at.single.add(a) : rest.add(a);
+  }
+  return [...named.values, rest];
 }
 
 /// Titlul a fost dat de om (nu e doar numele site-ului / adresa, cum îl
@@ -306,6 +343,10 @@ bool hasOwnTitle(SecretItem i) {
   final t = fold(i.title);
   if (t.isEmpty) return false;
   final host = hostOf(i.url).split(':').first;
+  // fără adresă, un titlu care e chiar o adresă („www.exemplu.ro”) e automat
+  if (host.isEmpty && RegExp(r'^[\w-]+(\.[\w-]+)+$').hasMatch(i.title.trim())) {
+    return false;
+  }
   final labels = {
     siteBase(i),
     fold(host),

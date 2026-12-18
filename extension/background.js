@@ -24,7 +24,14 @@ import {
   uuid,
 } from './lib/crypto.js';
 import * as fb from './lib/firebase.js';
-import { matches, siteTitle, hostOf, baseDomain, accountSite } from './lib/domain.js';
+import {
+  matches,
+  siteTitle,
+  hostOf,
+  baseDomain,
+  accountSite,
+  ownTitle,
+} from './lib/domain.js';
 import { totpCode as rawTotpCode } from './lib/totp.js';
 
 // --------------------------------------------- ora exactă (coduri 2FA)
@@ -445,9 +452,17 @@ function newestPerUser(list) {
     (i.passwordChangedAt || 0) > (i.createdAt || 0) ||
     (i.notes || '').includes('extensia Notițe');
   const newer = (a, b) => mine(a) - mine(b) || when(a) - when(b);
+  const user = (i) => (i.username || '').trim().toLowerCase();
+  // același utilizator cu nume diferite puse de tine = conturi separate
+  const names = new Map();
+  for (const i of list) {
+    const n = ownTitle(i);
+    if (n) names.set(user(i), (names.get(user(i)) ?? new Set()).add(n));
+  }
   const best = new Map();
   for (const i of list) {
-    const k = (i.username || '').trim().toLowerCase();
+    const k =
+      names.get(user(i))?.size > 1 ? `${user(i)}|${ownTitle(i)}` : user(i);
     const b = best.get(k);
     if (!b || newer(i, b) > 0) best.set(k, i);
   }
@@ -489,9 +504,11 @@ async function existingLogin(url, username, { change = false } = {}) {
   if (pick && (!user || (pick.username || '').trim().toLowerCase() === user)) {
     return pick;
   }
-  const exact = site.find(
+  const same = site.filter(
     (i) => (i.username || '').trim().toLowerCase() === user,
   );
+  // mai multe (cds.exemplu.ro și exemplu.ro): întâi cel de pe aceeași adresă
+  const exact = same.find((i) => hostOf(i.url) === hostOf(url)) ?? same[0];
   if (exact) return exact;
   // formular de schimbare a parolei: utilizatorul nu apare pe pagină
   if (change && site.length === 1) return site[0];

@@ -20,7 +20,7 @@ void main() {
       login('1', 'netflix', 'ea@test.ro', 'parola-secreta'),
     ], 'transfer-123');
     expect(String.fromCharCodes(bytes).contains('parola-secreta'), isFalse);
-    expect(
+    await expectLater(
       () => SecretsTransfer.read(bytes, 'gresita', existing: const []),
       throwsA(isA<FormatException>()),
     );

@@ -40,6 +40,23 @@ export function baseDomain(url) {
     : lastTwo;
 }
 
+/// Titlul pus de om (nu doar numele site-ului / adresa): îl întoarce, altfel ''.
+export function ownTitle(item) {
+  const fold = (s) => (s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const t = fold(item.title);
+  if (!t) return '';
+  const host = hostOf(item.url);
+  // fără adresă, un titlu care e chiar o adresă („www.exemplu.ro”) e automat
+  if (!host && /^[\w-]+(\.[\w-]+)+$/.test(item.title.trim())) return '';
+  const labels = [
+    baseDomain(item.url).split('.')[0],
+    host,
+    ...host.split('.'),
+    'www' + host,
+  ].map(fold);
+  return labels.includes(t) ? '' : t;
+}
+
 /// Un nume frumos pentru titlu: „emag.ro” → „Emag”.
 export function siteTitle(url) {
   const base = baseDomain(url);

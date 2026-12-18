@@ -79,6 +79,32 @@ void main() {
     );
   });
 
+  test('nume diferite puse de om și adrese diferite nu se unesc', () async {
+    final store = await openStore('nume-diferite');
+    SecretItem login(String title, String url, String user) =>
+        store.newSecret(SecretType.login)
+          ..title = title
+          ..url = url
+          ..username = user
+          ..password = 'p';
+    final cds = login('cds.exemplu.ro Adi', 'https://cds.exemplu.ro', 'adi');
+    final site = login('exemplu.ro Adi', 'https://exemplu.ro', 'adi');
+    await store.addSecrets([
+      cds,
+      site,
+      login('Yahoo', 'https://yahoo.com', 'ion@yahoo.com'),
+      login('Yahoo', 'https://yahoo.com', 'ion@yahoo.ro'),
+    ]);
+    expect(duplicateGroups(store.allSecrets), isEmpty);
+    expect(
+      findSameAccount(
+        store.allSecrets,
+        login('', 'https://cds.exemplu.ro/login', 'adi'),
+      )?.id,
+      cds.id,
+    );
+  });
+
   test('data bonului din titlu ordonează bonurile', () async {
     final store = await openStore('data-bon');
     final a = await store.createNote()
