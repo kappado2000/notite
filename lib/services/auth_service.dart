@@ -11,6 +11,8 @@ typedef MfaCodePrompt = Future<String?> Function(String? error);
 /// Sesiunea rămâne salvată pe dispozitiv și funcționează și offline.
 class AuthService extends ChangeNotifier {
   AuthService() {
+    // emailurile de la Firebase (confirmare, resetare) în română
+    _auth.setLanguageCode('ro');
     _sub = _auth.authStateChanges().listen((u) {
       user = u;
       ready = true;

@@ -99,7 +99,14 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       await context.read<AuthService>().sendPasswordReset(email);
       messenger.showSnackBar(
-        SnackBar(content: Text('Am trimis linkul de resetare la $email')),
+        SnackBar(
+          duration: const Duration(seconds: 12),
+          content: Text(
+            'Dacă există un cont pentru $email, linkul de resetare vine în '
+            'câteva minute. Caută și în Spam: noreply@notite-kappado.'
+            'firebaseapp.com.',
+          ),
+        ),
       );
     } on AuthError catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(e.message)));
