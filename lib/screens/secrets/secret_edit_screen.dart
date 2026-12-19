@@ -629,6 +629,8 @@ class _SecretEditScreenState extends State<SecretEditScreen> {
               style: TextStyle(color: Color(strength.color), fontSize: 12),
             ),
           ],
+          if (widget.item.passwordHistory.isNotEmpty)
+            _OldPasswords(history: widget.item.passwordHistory),
         ],
       ),
     );
@@ -1260,4 +1262,62 @@ class _SecretEditScreenState extends State<SecretEditScreen> {
       ),
     );
   }
+}
+
+/// „Parole anterioare” în editare: ascunse; fiecare se arată sau se copiază.
+class _OldPasswords extends StatefulWidget {
+  const _OldPasswords({required this.history});
+  final List<PasswordVersion> history;
+
+  @override
+  State<_OldPasswords> createState() => _OldPasswordsState();
+}
+
+class _OldPasswordsState extends State<_OldPasswords> {
+  final _shown = <int>{};
+
+  @override
+  Widget build(BuildContext context) => ExpansionTile(
+    leading: const Icon(Icons.history),
+    title: Text('Parole anterioare (${widget.history.length})'),
+    tilePadding: EdgeInsets.zero,
+    shape: const Border(),
+    children: [
+      for (final (n, p) in widget.history.indexed)
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(
+            _shown.contains(n) ? p.password : '••••••••',
+            style: const TextStyle(fontFamily: 'monospace'),
+          ),
+          subtitle: Text('Folosită până la ${formatShortDate(p.until)}'),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                tooltip: _shown.contains(n) ? 'Ascunde' : 'Arată',
+                icon: Icon(
+                  _shown.contains(n)
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                ),
+                onPressed: () => setState(
+                  () => _shown.contains(n) ? _shown.remove(n) : _shown.add(n),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Copiază',
+                icon: const Icon(Icons.copy_outlined),
+                onPressed: () => copyValue(
+                  context,
+                  p.password,
+                  secret: true,
+                  what: 'Parola veche',
+                ),
+              ),
+            ],
+          ),
+        ),
+    ],
+  );
 }
