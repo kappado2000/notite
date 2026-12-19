@@ -14,6 +14,7 @@
 //   cadrul principal și doar prin HTTPS (sau localhost);
 // - nimic din toate acestea nu ajunge în cloud necriptat.
 
+import { generatedTargets } from './lib/targets.js';
 import {
   unwrapDataKey,
   importDataKey,
@@ -519,19 +520,26 @@ async function existingLogin(url, username, { change = false } = {}) {
 /// trimitere, în contul site-ului (ca „schimbare neterminată” — aplicația o
 /// arată și o poate confirma). Nu se mai pierde dacă site-ul se blochează,
 /// dai de două ori clic sau închizi fila.
-async function rememberGenerated(tabUrl, username, password) {
+async function rememberGenerated(tabUrl, username, password, signup = false) {
   const key = await dataKey();
   if (!key) return { result: 'locked' };
   const session = await authSession();
-  const old = await existingLogin(tabUrl, username, { change: true });
+  const user = (username || '').trim();
+  const old =
+    signup && !user
+      ? undefined
+      : await existingLogin(tabUrl, user, { change: !user });
   // Nu știm sigur contul (mai multe conturi pe site): o ținem minte la
   // TOATE — e doar „neconfirmată”, nu înlocuiește nimic; o confirmi la cel
   // corect. Niciun cont pe site: cont nou cu parola generată.
   const all = (await items()) ?? [];
-  let targets = old
-    ? [old]
-    : all.filter((i) => i.type === 'login' && matches(i, tabUrl));
-  if (!targets.length) {
+  let targets = generatedTargets({
+    existing: old,
+    logins: all.filter((i) => i.type === 'login' && matches(i, tabUrl)),
+    username: user,
+    signup,
+  });
+  if (!targets.length && !user && !signup) {
     // același nume de site pe alt domeniu (aliexpress.us ↔ aliexpress.com):
     // doar pentru a ține minte parola, nu pentru completare
     const label = baseDomain(tabUrl).split('.')[0];
@@ -660,7 +668,11 @@ async function saveCredential(url, username, password) {
   if (!key) return null;
   const session = await authSession();
   const user = (username || '').trim();
-  let existing = await existingLogin(url, user, { change: !user });
+  const mine = user ? [] : await pendingOwners(password);
+  let existing =
+    mine.length === 1
+      ? mine[0]
+      : await existingLogin(url, user, { change: !user });
   if (!existing) {
     const owners = await pendingOwners(password);
     if (owners.length === 1) existing = owners[0];
@@ -1073,9 +1085,14 @@ async function captured(msg, tabUrl, tabId) {
     let reply;
     // Cont existent cu altă parolă: poate fi o parolă greșită tastată la
     // logare, deci NU o schimbăm singuri — întrebăm.
-    let old = st.unlocked
-      ? await existingLogin(tabUrl, username, { change: !!msg.change })
-      : null;
+    let old = null;
+    if (st.unlocked) {
+      const mine = username ? [] : await pendingOwners(msg.password);
+      old =
+        mine.length === 1
+          ? mine[0]
+          : await existingLogin(tabUrl, username, { change: !!msg.change });
+    }
     // parola generată de Notițe pentru un cont (pagina de schimbare nu
     // arată emailul): e a acelui cont, nu un cont nou
     let owners = [];
@@ -1603,9 +1620,13 @@ async function handle(msg, sender) {
     }
     case 'generated':
       if (!tabUrl || !frameOk(sender, tabUrl) || !msg.password) return null;
-      return serial(() =>
-        rememberGenerated(tabUrl, msg.username || '', msg.password),
-      );
+      return serial(() => {
+        const hint = usernameHint.get(tabId);
+        const username =
+          msg.username ||
+          (hint && matches({ url: hint.url }, tabUrl) ? hint.username : '');
+        return rememberGenerated(tabUrl, username, msg.password, !!msg.signup);
+      });
     case 'usernameStep':
       if (tabId != null && msg.username) {
         usernameHint.set(tabId, { url: tabUrl, username: msg.username });

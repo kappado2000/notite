@@ -714,7 +714,10 @@ const HEALTH_TIP = {
       for (const p of targets) setValue(p, pass);
       // ținută minte în Notițe imediat, înainte de „Salvează” pe site
       const u = clearUserField(menuFor?.form ?? document);
-      send({ type: 'generated', password: pass, username: u?.value?.trim() ?? '' })
+      // pagină de creare cont: parola nu e a unui cont deja salvat
+      const signup = /sign-?up|register|registration|inregistr|înregistr|createaccount|create (an )?account|cre(a|ea)z[aă] (un )?cont|cont nou/i
+        .test(`${location.pathname} ${document.title}`);
+      send({ type: 'generated', password: pass, username: u?.value?.trim() ?? '', signup })
         .then((r) => {
           if (r?.result === 'kept') {
             showToast({ result: 'generatedKept', site: location.hostname, count: r.count });
