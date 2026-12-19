@@ -104,6 +104,27 @@ class Session extends ChangeNotifier {
     return r.code;
   }
 
+  /// Schimbă parola contului și leagă cheia de criptare de cea nouă.
+  /// Dacă împachetarea nu poate fi salvată, punem parola veche la loc.
+  Future<void> changePassword(
+    AuthService auth,
+    String oldPassword,
+    String newPassword, {
+    MfaCodePrompt? askCode,
+  }) async {
+    await auth.reauthenticate(oldPassword, askCode: askCode);
+    final wrapped = await sync!.vault.wrapForPassword(newPassword);
+    await auth.updatePassword(newPassword);
+    try {
+      await FirestoreSync.keysDoc(uid)
+          .set({'password': wrapped}, SetOptions(merge: true))
+          .timeout(const Duration(seconds: 15));
+    } catch (_) {
+      await auth.updatePassword(oldPassword);
+      rethrow;
+    }
+  }
+
   /// Șterge definitiv contul: datele din cloud, de pe dispozitiv și contul.
   Future<void> deleteAccount(
     AuthService auth,

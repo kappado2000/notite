@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../widgets/change_password.dart';
 import '../data/app_settings.dart';
 import '../data/notes_store.dart';
 import '../services/auth_service.dart';
@@ -105,6 +106,29 @@ class _AccountTabState extends State<AccountTab> {
     if (await showPinSetup(context, _pin) && mounted) {
       setState(() => _pinSet = true);
       _toast('Codul a fost salvat');
+    }
+  }
+
+  Future<void> _changePassword(Session session) async {
+    if (session.preview) {
+      _toast('Indisponibil în previzualizare');
+      return;
+    }
+    final auth = context.read<AuthService>();
+    final p = await askNewPassword(context);
+    if (p == null || !mounted) return;
+    try {
+      await session.changePassword(
+        auth,
+        p.old,
+        p.next,
+        askCode: (e) => askMfaCode(context, e),
+      );
+      _toast('Parola a fost schimbată.');
+    } on AuthError catch (e) {
+      _toast(e.message);
+    } catch (e) {
+      _toast('Parola NU a fost schimbată (ești online?): $e');
     }
   }
 
@@ -382,6 +406,12 @@ class _AccountTabState extends State<AccountTab> {
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => _autofillDiagnostic(context),
                   ),
+                ListTile(
+                  leading: const Icon(Icons.password),
+                  title: const Text('Schimbă parola'),
+                  subtitle: const Text('Parola contului, fără email'),
+                  onTap: () => _changePassword(session),
+                ),
                 ListTile(
                   leading: const Icon(Icons.key_outlined),
                   title: const Text('Cod de recuperare nou'),

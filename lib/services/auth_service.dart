@@ -97,6 +97,11 @@ class AuthService extends ChangeNotifier {
         );
       });
 
+  /// Parolă nouă pentru contul logat (cere o logare recentă:
+  /// apelează întâi [reauthenticate]).
+  Future<void> updatePassword(String password) =>
+      _guard(() => _auth.currentUser!.updatePassword(password));
+
   // ------------------------------------- autentificarea în doi pași (TOTP)
 
   /// Contul are 2FA activ (un cod din aplicația de autentificare)?
