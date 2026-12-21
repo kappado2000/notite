@@ -19,6 +19,7 @@ import '../qr_scan_screen.dart';
 import 'password_generator_sheet.dart';
 import 'secret_widgets.dart';
 import '../../widgets/auth_icon.dart';
+import '../../widgets/pickers.dart';
 
 /// Adăugare / editare pentru o intrare din „Parole”. Lucrează pe o copie;
 /// nimic nu se salvează până la „Salvează”.
@@ -1101,18 +1102,42 @@ class _SecretEditScreenState extends State<SecretEditScreen> {
   Widget build(BuildContext context) {
     final isNote = _type == SecretType.note;
     final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    // canPop: false — ieșirea (săgeata, gestul de înapoi) trece mereu pe aici;
+    // Navigator.pop direct ocolește PopScope, deci nu se învârte în cerc.
     return PopScope(
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop || _saved || !_dirty) return;
-        messenger.showSnackBar(
-          SnackBar(
-            content: Text(
-              _isNew
-                  ? 'Contul nu a fost salvat.'
-                  : 'Modificările la „${_i.displayTitle}” nu au fost salvate.',
-            ),
-          ),
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        if (_saved || !_dirty) {
+          navigator.pop();
+          return;
+        }
+        final choice = await askSaveChanges(
+          context,
+          _isNew
+              ? 'Contul nou nu a fost salvat. Îl salvezi?'
+              : 'Ai modificat „${_i.displayTitle}”. Salvezi modificările?',
         );
+        if (!mounted) return;
+        switch (choice) {
+          case SaveChoice.save:
+            await _save(); // dacă ceva lipsește, rămâne în ecran
+          case SaveChoice.discard:
+            messenger.showSnackBar(
+              SnackBar(
+                content: Text(
+                  _isNew
+                      ? 'Contul nu a fost salvat.'
+                      : 'Modificările la „${_i.displayTitle}” nu au fost '
+                            'salvate.',
+                ),
+              ),
+            );
+            navigator.pop();
+          case SaveChoice.stay:
+            break;
+        }
       },
       child: Scaffold(
         appBar: AppBar(

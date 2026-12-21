@@ -6,6 +6,40 @@ import '../models/note.dart';
 import '../utils/format.dart';
 import 'notebook_editor.dart';
 
+/// Alegerea la ieșirea dintr-un ecran cu modificări nesalvate.
+enum SaveChoice { save, discard, stay }
+
+/// „Salvezi modificările?” — Salvează / Renunță / Rămân aici.
+/// Închiderea ferestrei (atingere pe lângă) înseamnă „Rămân aici”.
+Future<SaveChoice> askSaveChanges(
+  BuildContext context,
+  String message, {
+  String saveLabel = 'Salvează',
+}) async {
+  final choice = await showDialog<SaveChoice>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Modificări nesalvate'),
+      content: Text(message),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, SaveChoice.discard),
+          child: const Text('Renunță'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, SaveChoice.stay),
+          child: const Text('Rămân aici'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(ctx, SaveChoice.save),
+          child: Text(saveLabel),
+        ),
+      ],
+    ),
+  );
+  return choice ?? SaveChoice.stay;
+}
+
 Future<bool> confirm(
   BuildContext context,
   String message, {

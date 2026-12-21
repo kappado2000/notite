@@ -44,6 +44,13 @@ class _ReceiptSplitScreenState extends State<ReceiptSplitScreen> {
   /// Pozele / PDF-ul bonului, atașate la notiță la salvare.
   final _files = <(String, Uint8List, String)>[];
 
+  /// Bonul a fost salvat ca notiță (după asta ieșirea nu mai întreabă).
+  bool _saved = false;
+
+  /// Există ceva de pierdut: produse pe bon, nesalvate ca notiță.
+  bool get _hasUnsavedWork =>
+      !_saved && _split != null && _split!.receipt.items.isNotEmpty;
+
   void _toast(String m) => ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(m)));
@@ -262,9 +269,31 @@ class _ReceiptSplitScreenState extends State<ReceiptSplitScreen> {
       );
     }
     if (!mounted) return;
+    _saved = true;
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(builder: (_) => NoteEditorScreen(noteId: note.id)),
     );
+  }
+
+  /// Ieșire (săgeată / gest înapoi) cu bonul împărțit, dar nesalvat.
+  Future<void> _onExit() async {
+    if (!_hasUnsavedWork) {
+      Navigator.pop(context);
+      return;
+    }
+    final choice = await askSaveChanges(
+      context,
+      'Bonul împărțit pe persoane nu e salvat. Îl salvezi ca notiță?',
+    );
+    if (!mounted) return;
+    switch (choice) {
+      case SaveChoice.save:
+        await _saveNote(); // trece la notița salvată
+      case SaveChoice.discard:
+        Navigator.pop(context);
+      case SaveChoice.stay:
+        break;
+    }
   }
 
   /// Rezumatul ca text de notiță; rândurile cu numele persoanelor îngroșate.
@@ -300,35 +329,41 @@ class _ReceiptSplitScreenState extends State<ReceiptSplitScreen> {
   @override
   Widget build(BuildContext context) {
     final s = _split;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Împarte bonul'),
-        actions: [
-          if (s != null && s.receipt.items.isNotEmpty) ...[
-            IconButton(
-              tooltip: 'Copiază rezumatul',
-              icon: const Icon(Icons.copy_all_outlined),
-              onPressed: _copy,
-            ),
-            IconButton(
-              tooltip: 'Trimite',
-              icon: const Icon(Icons.share_outlined),
-              onPressed: _share,
-            ),
-            TextButton(onPressed: _saveNote, child: const Text('Salvează')),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _onExit();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Împarte bonul'),
+          actions: [
+            if (s != null && s.receipt.items.isNotEmpty) ...[
+              IconButton(
+                tooltip: 'Copiază rezumatul',
+                icon: const Icon(Icons.copy_all_outlined),
+                onPressed: _copy,
+              ),
+              IconButton(
+                tooltip: 'Trimite',
+                icon: const Icon(Icons.share_outlined),
+                onPressed: _share,
+              ),
+              TextButton(onPressed: _saveNote, child: const Text('Salvează')),
+            ],
+            if (_parts.isNotEmpty)
+              IconButton(
+                tooltip: 'Textul citit de pe bon',
+                icon: const Icon(Icons.text_snippet_outlined),
+                onPressed: _showReadText,
+              ),
           ],
-          if (_parts.isNotEmpty)
-            IconButton(
-              tooltip: 'Textul citit de pe bon',
-              icon: const Icon(Icons.text_snippet_outlined),
-              onPressed: _showReadText,
-            ),
-        ],
+        ),
+        body: s == null ? _start() : _body(s),
+        bottomNavigationBar: s == null || s.receipt.items.isEmpty
+            ? null
+            : _totals(s),
       ),
-      body: s == null ? _start() : _body(s),
-      bottomNavigationBar: s == null || s.receipt.items.isEmpty
-          ? null
-          : _totals(s),
     );
   }
 
