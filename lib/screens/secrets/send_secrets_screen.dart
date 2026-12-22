@@ -5,6 +5,7 @@ import '../../data/notes_store.dart';
 import '../../models/secret_item.dart';
 import '../../services/file_opener.dart';
 import '../../services/secrets_transfer.dart';
+import '../../widgets/pickers.dart';
 
 /// Parola de transfer: scrisă de două ori, minim [SecretsTransfer.minPasswordLength].
 Future<String?> askTransferPassword(
@@ -106,10 +107,134 @@ class SendSecretsScreen extends StatefulWidget {
 }
 
 class _SendSecretsScreenState extends State<SendSecretsScreen> {
+  static const _newPerson = '\u0000nou';
+  static const _noName = '\u0000fara-nume';
+
   final _picked = <String>{};
   final _search = TextEditingController();
   String _q = '';
   bool _busy = false;
+
+  /// Cui trimitem (null = fără nume: nu se ține minte ce s-a trimis).
+  String? _to;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _chooseRecipient(first: true),
+    );
+  }
+
+  /// „Pentru cine trimiți?”; dacă i-ai mai trimis și s-au schimbat parole
+  /// de atunci, întreabă dacă trimiți doar pe acelea și le bifează.
+  Future<void> _chooseRecipient({bool first = false}) async {
+    final store = context.read<NotesStore>();
+    final known = SecretsTransfer.recipients(store.allSecrets);
+    var choice = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Pentru cine trimiți?'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final n in known)
+                ListTile(
+                  leading: const Icon(Icons.person_outline),
+                  title: Text(n),
+                  onTap: () => Navigator.pop(ctx, n),
+                ),
+              ListTile(
+                leading: const Icon(Icons.person_add_alt_outlined),
+                title: const Text('Altcineva…'),
+                onTap: () => Navigator.pop(ctx, _newPerson),
+              ),
+              ListTile(
+                leading: const Icon(Icons.visibility_off_outlined),
+                title: const Text('Fără nume'),
+                subtitle: const Text('Nu ține minte ce ai trimis.'),
+                onTap: () => Navigator.pop(ctx, _noName),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (choice == null) {
+      if (first) Navigator.pop(context);
+      return;
+    }
+    if (choice == _newPerson) {
+      final name = await promptText(
+        context,
+        title: 'Numele persoanei',
+        hint: 'ex. Moni, Tata',
+        action: 'Continuă',
+      );
+      if (!mounted) return;
+      if (name == null) {
+        if (first) Navigator.pop(context);
+        return;
+      }
+      final typed = name.trim();
+      // „moni” și „Moni” sunt aceeași persoană
+      choice = known.firstWhere(
+        (k) => k.toLowerCase() == typed.toLowerCase(),
+        orElse: () => typed,
+      );
+    }
+    final to = choice == _noName ? null : choice;
+    setState(() {
+      _to = to;
+      _picked.clear();
+    });
+    if (to == null) return;
+    final changed = [
+      for (final i in store.allSecrets)
+        if (SecretsTransfer.statusFor(i, to) == SentStatus.changed) i,
+    ];
+    if (changed.isEmpty) return;
+    final names = changed.take(3).map((i) => i.displayTitle).join(', ');
+    final onlyChanged = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: const Icon(Icons.sync_outlined),
+        title: Text('Ce s-a schimbat pentru $to'),
+        content: Text(
+          'I-ai mai trimis parole lui $to, iar ${changed.length} '
+          '${changed.length == 1 ? 'cont s-a schimbat' : 'conturi s-au schimbat'}'
+          ' de atunci ($names${changed.length > 3 ? '…' : ''}).\n\n'
+          'Trimiți doar ce s-a schimbat? Le bifez eu. Conturile noi le alegi '
+          'tu din listă.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Aleg eu'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Doar cele schimbate'),
+          ),
+        ],
+      ),
+    );
+    if (onlyChanged == true && mounted) {
+      setState(() => _picked.addAll(changed.map((i) => i.id)));
+    }
+  }
+
+  int _rank(SecretItem i) {
+    final to = _to;
+    if (to == null) return 1;
+    return switch (SecretsTransfer.statusFor(i, to)) {
+      SentStatus.changed => 0,
+      SentStatus.never => 1,
+      SentStatus.same => 2,
+    };
+  }
 
   List<SecretItem> _visible(NotesStore store) {
     final q = _q.trim().toLowerCase();
@@ -119,11 +244,13 @@ class _SendSecretsScreenState extends State<SendSecretsScreen> {
           return '${i.displayTitle} ${i.username} ${i.url}'
               .toLowerCase()
               .contains(q);
-        }).toList()..sort(
-          (a, b) => a.displayTitle.toLowerCase().compareTo(
+        }).toList()..sort((a, b) {
+          final r = _rank(a).compareTo(_rank(b));
+          if (r != 0) return r;
+          return a.displayTitle.toLowerCase().compareTo(
             b.displayTitle.toLowerCase(),
-          ),
-        );
+          );
+        });
     return list;
   }
 
@@ -151,6 +278,17 @@ class _SendSecretsScreenState extends State<SendSecretsScreen> {
         'application/octet-stream',
         bytes,
       );
+      // ține minte ce i-ai trimis, ca data viitoare să vezi ce s-a schimbat
+      final to = _to;
+      if (to != null) {
+        SecretsTransfer.markSent(items, to);
+        for (final i in items) {
+          await store.saveSecret(i);
+        }
+        messenger.showSnackBar(
+          SnackBar(content: Text('Am ținut minte ce i-ai trimis lui $to.')),
+        );
+      }
     } catch (e) {
       messenger.showSnackBar(SnackBar(content: Text('Nu a reușit: $e')));
     } finally {
@@ -164,8 +302,13 @@ class _SendSecretsScreenState extends State<SendSecretsScreen> {
     final list = _visible(store);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Trimite parole'),
+        title: Text(_to == null ? 'Trimite parole' : 'Trimite lui $_to'),
         actions: [
+          IconButton(
+            tooltip: 'Schimbă destinatarul',
+            icon: const Icon(Icons.person_outline),
+            onPressed: _chooseRecipient,
+          ),
           TextButton(
             onPressed: () => setState(() {
               final ids = list.map((i) => i.id);
@@ -196,8 +339,9 @@ class _SendSecretsScreenState extends State<SendSecretsScreen> {
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
             child: Text(
               'Bifează ce trimiți. Fișierul e criptat și se deschide în '
-              'contul ei, cu parola de transfer. Se copiază o singură dată: '
-              'schimbările de după nu ajung singure.',
+              'contul ei, cu parola de transfer. Aplicația ține minte ce i-ai '
+              'trimis: la următoarea trimitere, conturile cu parola schimbată '
+              'apar primele.',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
@@ -206,12 +350,34 @@ class _SendSecretsScreenState extends State<SendSecretsScreen> {
               itemCount: list.length,
               itemBuilder: (_, n) {
                 final i = list[n];
+                final to = _to;
+                final status = to == null
+                    ? SentStatus.never
+                    : SecretsTransfer.statusFor(i, to);
+                final scheme = Theme.of(context).colorScheme;
                 return CheckboxListTile(
                   value: _picked.contains(i.id),
                   secondary: Icon(i.type.icon),
                   title: Text(i.displayTitle),
-                  subtitle: Text(
-                    i.username.isNotEmpty ? i.username : i.type.label,
+                  subtitle: Text.rich(
+                    TextSpan(
+                      text: i.username.isNotEmpty ? i.username : i.type.label,
+                      children: [
+                        if (status == SentStatus.changed)
+                          TextSpan(
+                            text: ' · schimbată de la ultima trimitere',
+                            style: TextStyle(
+                              color: scheme.tertiary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          )
+                        else if (status == SentStatus.same)
+                          TextSpan(
+                            text: ' · trimisă, neschimbată',
+                            style: TextStyle(color: scheme.outline),
+                          ),
+                      ],
+                    ),
                   ),
                   onChanged: (v) => setState(
                     () => v == true ? _picked.add(i.id) : _picked.remove(i.id),

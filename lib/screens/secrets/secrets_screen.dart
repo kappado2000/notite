@@ -33,6 +33,7 @@ import 'pin_setup.dart';
 import 'secret_detail_screen.dart';
 import 'send_secrets_screen.dart';
 import '../../services/secrets_transfer.dart';
+import 'import_choice_dialog.dart';
 import 'secret_edit_screen.dart';
 import 'secrets_trash_screen.dart';
 import 'authenticator_screen.dart';
@@ -698,41 +699,40 @@ class _SecretsScreenState extends State<SecretsScreen>
         existing: store.allSecrets,
       );
       if (!mounted) return;
-      if (r.items.isEmpty) {
+      if (r.items.isEmpty && r.updates.isEmpty) {
         messenger.showSnackBar(
           SnackBar(
-            content: Text('Nimic nou: ${r.skipped} erau deja în contul tău.'),
+            content: Text(
+              'Nimic nou: ${r.skipped} erau deja în contul tău, neschimbate.',
+            ),
           ),
         );
         return;
       }
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          icon: const Icon(Icons.download_done_outlined),
-          title: const Text('Adaugi parolele primite?'),
-          content: Text(
-            '${r.items.length} '
-            '${r.items.length == 1 ? 'intrare nouă' : 'intrări noi'}'
-            '${r.skipped > 0 ? '; ${r.skipped} erau deja la tine și rămân cum sunt' : ''}.'
-            '\n\nDupă import, șterge fișierul primit.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Anulează'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Adaugă'),
-            ),
-          ],
-        ),
-      );
-      if (ok != true) return;
-      await store.addSecrets(r.items);
+      final choice = await askImportChoice(context, r);
+      if (choice == null) return;
+      // parolele schimbate: parola veche intră în „Parole anterioare”
+      var changed = 0;
+      for (final n in choice.updates) {
+        final u = r.updates[n];
+        final t = u.existing.copy();
+        SecretsTransfer.applyUpdate(t, u.incoming);
+        await store.saveSecret(t);
+        changed++;
+      }
+      final fresh = [for (final n in choice.news) r.items[n]];
+      if (fresh.isNotEmpty) await store.addSecrets(fresh);
       messenger.showSnackBar(
-        SnackBar(content: Text('${r.items.length} intrări adăugate.')),
+        SnackBar(
+          content: Text(
+            [
+              if (changed > 0)
+                '$changed ${changed == 1 ? 'parolă actualizată' : 'parole actualizate'}',
+              if (fresh.isNotEmpty)
+                '${fresh.length} ${fresh.length == 1 ? 'cont adăugat' : 'conturi adăugate'}',
+            ].join(', '),
+          ),
+        ),
       );
     } on FormatException catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(e.message)));

@@ -165,12 +165,14 @@ class SecretItem {
     this.category = '',
     this.ignoreHealth = false,
     this.pendingPassword = '',
+    Map<String, String>? sentTo,
     required this.createdAt,
     required this.updatedAt,
     DateTime? passwordChangedAt,
   }) : custom = custom ?? [],
        sites = sites ?? [],
        passwordHistory = passwordHistory ?? [],
+       sentTo = sentTo ?? {},
        passwordChangedAt = passwordChangedAt ?? createdAt;
 
   final String id;
@@ -259,6 +261,11 @@ class SecretItem {
   /// schimbă pe site). Păstrată ca să nu se piardă dacă aplicația se
   /// blochează între timp.
   String pendingPassword;
+
+  /// Cui i-am trimis contul („Trimite parole”): nume destinatar → amprenta
+  /// conținutului trimis (nu parola; amprenta nu poate fi citită înapoi).
+  /// Așa se vede la următoarea trimitere ce s-a schimbat de atunci.
+  Map<String, String> sentTo;
   final DateTime createdAt;
   DateTime updatedAt;
 
@@ -418,6 +425,7 @@ class SecretItem {
     'category': category,
     'ignoreHealth': ignoreHealth,
     'pendingPassword': pendingPassword,
+    if (sentTo.isNotEmpty) 'sentTo': sentTo,
     'createdAt': createdAt.millisecondsSinceEpoch,
     'updatedAt': updatedAt.millisecondsSinceEpoch,
     'passwordChangedAt': passwordChangedAt.millisecondsSinceEpoch,
@@ -489,6 +497,12 @@ class SecretItem {
       category: s('category'),
       ignoreHealth: (m['ignoreHealth'] as bool?) ?? false,
       pendingPassword: s('pendingPassword'),
+      sentTo: {
+        if (m['sentTo'] is Map)
+          for (final e in (m['sentTo'] as Map).entries)
+            if (e.key is String && e.value is String)
+              e.key as String: e.value as String,
+      },
       createdAt: d('createdAt'),
       updatedAt: d('updatedAt'),
       passwordChangedAt: od('passwordChangedAt'),
