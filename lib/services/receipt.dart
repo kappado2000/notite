@@ -9,6 +9,7 @@ class ReceiptItem {
     required this.qty,
     required this.unitPrice,
     double? total,
+    this.parts = 1,
   }) : total = total ?? round2(qty * unitPrice);
 
   String name;
@@ -16,12 +17,19 @@ class ReceiptItem {
   double unitPrice;
   double total;
 
-  /// Bucăți care se pot împărți între persoane. Produsele cântărite
-  /// (0,456 kg) sau cu cantități mari se împart ca un singur întreg.
-  int get units =>
+  /// În câte părți egale se împarte fiecare bucată (o sticlă de vin băută
+  /// de 3 prieteni: 3). 1 = bucata se alege întreagă.
+  int parts;
+
+  /// Bucăți întregi de pe bon. Produsele cântărite (0,456 kg) sau cu
+  /// cantități mari se iau ca un singur întreg.
+  int get wholeUnits =>
       (qty == qty.roundToDouble() && qty >= 1 && qty <= 99) ? qty.round() : 1;
 
-  /// Prețul unei bucăți (pentru o bucată aleasă de o persoană).
+  /// Părți care se pot împărți între persoane (bucăți × părți pe bucată).
+  int get units => wholeUnits * (parts < 1 ? 1 : parts);
+
+  /// Prețul unei părți (cât plătește cine alege o parte).
   double get unitShare => units == 0 ? 0 : total / units;
 
   Map<String, dynamic> toJson() => {
@@ -29,6 +37,7 @@ class ReceiptItem {
     'qty': qty,
     'unitPrice': unitPrice,
     'total': total,
+    'parts': parts,
   };
 
   factory ReceiptItem.fromJson(Map<String, dynamic> m) => ReceiptItem(
@@ -36,6 +45,7 @@ class ReceiptItem {
     qty: (m['qty'] as num).toDouble(),
     unitPrice: (m['unitPrice'] as num).toDouble(),
     total: (m['total'] as num).toDouble(),
+    parts: (m['parts'] as num?)?.toInt() ?? 1,
   );
 }
 
@@ -386,12 +396,40 @@ class ReceiptSplit {
     (_take[person] ??= {})[item] = v;
   }
 
+  /// Cât plătește [person] pentru [item]. Banii se repartizează pe bani
+  /// întregi (bani), în ordinea persoanelor, ca suma părților unui produs
+  /// împărțit complet să fie exact prețul lui (100,00 la 3 = 33,33 + 33,33
+  /// + 33,34).
+  double shareOf(String person, int item) {
+    final it = receipt.items[item];
+    final units = it.units;
+    final k = taken(person, item);
+    if (k == 0 || units == 0) return 0;
+    final totalBani = (it.total * 100).round();
+    var before = 0;
+    for (final p in persons) {
+      if (p == person) break;
+      before += taken(p, item);
+    }
+    final from = (before * totalBani) ~/ units;
+    final to = ((before + k) * totalBani) ~/ units;
+    return (to - from) / 100;
+  }
+
   double personTotal(String person) => round2(
-    (_take[person] ?? const {}).entries.fold(
+    (_take[person] ?? const {}).keys.fold(
       0.0,
-      (s, e) => s + e.value * receipt.items[e.key].unitShare,
+      (s, item) => s + shareOf(person, item),
     ),
   );
+
+  /// Scoate toate alegerile pentru un produs (după ce s-a schimbat în câte
+  /// părți se împarte, vechile alegeri nu mai au sens).
+  void clearItem(int item) {
+    for (final m in _take.values) {
+      m.remove(item);
+    }
+  }
 
   /// Valoarea produselor nealese de nimeni.
   double get unassignedTotal => round2(
@@ -461,8 +499,12 @@ class ReceiptSplit {
       final lines = [
         for (var i = 0; i < receipt.items.length; i++)
           if (taken(p, i) > 0)
-            '  ${taken(p, i)} × ${receipt.items[i].name} — '
-                '${formatLei(round2(taken(p, i) * receipt.items[i].unitShare))} lei',
+            receipt.items[i].parts > 1
+                ? '  ${receipt.items[i].name} '
+                      '(${taken(p, i)} din ${receipt.items[i].units} părți) — '
+                      '${formatLei(shareOf(p, i))} lei'
+                : '  ${taken(p, i)} × ${receipt.items[i].name} — '
+                      '${formatLei(shareOf(p, i))} lei',
       ];
       if (lines.isEmpty) continue;
       if (b.isNotEmpty) b.writeln();

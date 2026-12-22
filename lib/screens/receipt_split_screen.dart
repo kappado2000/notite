@@ -234,7 +234,10 @@ class _ReceiptSplitScreenState extends State<ReceiptSplitScreen> {
         if (index == null) {
           s.receipt.items.add(result);
         } else {
+          final partsChanged = s.receipt.items[index].parts != result.parts;
           s.receipt.items[index] = result;
+          // altă împărțire în părți: vechile alegeri nu mai au sens
+          if (partsChanged) s.clearItem(index);
           s.clampItem(index);
         }
       }
@@ -741,8 +744,10 @@ class _ReceiptSplitScreenState extends State<ReceiptSplitScreen> {
       ),
       title: Text(item.name),
       subtitle: Text(
-        '$n × ${formatLei(item.unitPrice)} = '
-        '${formatLei(round2(n * item.unitShare))} lei',
+        item.parts > 1
+            ? '$n din ${item.units} părți = ${formatLei(s.shareOf(p, i))} lei'
+            : '$n × ${formatLei(item.unitPrice)} = '
+                  '${formatLei(s.shareOf(p, i))} lei',
       ),
       trailing: editable
           ? IconButton(
@@ -779,9 +784,13 @@ class _ReceiptSplitScreenState extends State<ReceiptSplitScreen> {
       title: Text(item.name),
       subtitle: Text(
         [
-          '$free × ${formatLei(item.unitPrice)} = '
-              '${formatLei(round2(free * item.unitShare))} lei',
-          if (free < item.units) 'din ${item.units} pe bon',
+          if (item.parts > 1)
+            '$free din ${item.units} părți · ${formatLei(item.unitShare)} lei '
+                'fiecare'
+          else
+            '$free × ${formatLei(item.unitPrice)} = '
+                '${formatLei(round2(free * item.unitShare))} lei',
+          if (item.parts == 1 && free < item.units) 'din ${item.units} pe bon',
         ].join(' · '),
       ),
       trailing: IconButton(
@@ -857,6 +866,7 @@ class _ItemDialogState extends State<_ItemDialog> {
   late final _price = TextEditingController(
     text: widget.item == null ? '' : formatLei(widget.item!.unitPrice),
   );
+  late final _parts = TextEditingController(text: '${widget.item?.parts ?? 1}');
   String? _error;
 
   static String _num(double v) => v == v.roundToDouble()
@@ -868,19 +878,30 @@ class _ItemDialogState extends State<_ItemDialog> {
     _name.dispose();
     _qty.dispose();
     _price.dispose();
+    _parts.dispose();
     super.dispose();
   }
 
   void _ok() {
     final qty = double.tryParse(_qty.text.trim().replaceAll(',', '.'));
     final price = parseAmount(_price.text);
+    final parts = int.tryParse(_parts.text.trim()) ?? 1;
     if (_name.text.trim().isEmpty || qty == null || qty <= 0 || price == null) {
       setState(() => _error = 'Completează denumirea, cantitatea și prețul.');
       return;
     }
+    if (parts < 1 || parts > 20) {
+      setState(() => _error = 'Împărțirea poate fi între 1 și 20 de persoane.');
+      return;
+    }
     Navigator.pop(
       context,
-      ReceiptItem(name: _name.text.trim(), qty: qty, unitPrice: price),
+      ReceiptItem(
+        name: _name.text.trim(),
+        qty: qty,
+        unitPrice: price,
+        parts: parts,
+      ),
     );
   }
 
@@ -925,6 +946,16 @@ class _ItemDialogState extends State<_ItemDialog> {
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _parts,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Împărțit între (persoane)',
+                helperText: 'Ex. 3 = o sticlă de vin băută de 3 prieteni',
+                helperMaxLines: 2,
+              ),
             ),
             if (_error != null) ...[
               const SizedBox(height: 8),
