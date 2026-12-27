@@ -536,6 +536,7 @@ function makeRow(i, inGroup = false) {
         btn('📤', 'Trimite (WhatsApp, email, SMS)', () => shareRow(row, i));
       }
       btn('✏️', 'Editează contul', () => editRow(row, i));
+      btn('⧉', 'Duplică: cont nou pornind de la acesta', () => duplicateRow(row, i));
       btn('🗑️', 'Șterge contul', () => confirmDelete(row, i));
       if (!i.pending) return row;
       // parolă generată pe site și neconfirmată
@@ -626,9 +627,11 @@ function oldPasswords(history) {
   return box;
 }
 
-async function editRow(row, i) {
+/// [draft]: cont NOU (gol sau copie a unuia existent) — se creează, nu se
+/// actualizează; [i] e atunci null.
+async function editRow(row, i, draft = null) {
   editing = true; // înainte de așteptare: o actualizare din fundal nu-l mai închide
-  const d = await send({ type: 'getItem', id: i.id });
+  const d = draft ?? (await send({ type: 'getItem', id: i.id }));
   if (!row.isConnected) return;
   if (!d) return say('Nu am găsit contul.', true);
   const form = document.createElement('form');
@@ -722,8 +725,8 @@ async function editRow(row, i) {
     e.preventDefault();
     const f = new FormData(form);
     const r = await send({
-      type: 'updateItem',
-      id: i.id,
+      type: draft ? 'createItem' : 'updateItem',
+      id: i?.id,
       title: f.get('title'),
       username: f.get('username'),
       password: f.get('password'),
@@ -734,9 +737,11 @@ async function editRow(row, i) {
     });
     if (r?.error) return say(r.error, true);
     say(
-      f.get('password') !== d.password
-        ? 'Salvat. Parola veche a trecut în istoricul contului.'
-        : 'Salvat.',
+      draft
+        ? 'Cont nou salvat.'
+        : f.get('password') !== d.password
+          ? 'Salvat. Parola veche a trecut în istoricul contului.'
+          : 'Salvat.',
     );
     await load(true);
   });
@@ -745,6 +750,40 @@ async function editRow(row, i) {
   form.dataset.live = '1';
   form.querySelector('input').focus();
 }
+
+/// Copie a unui cont, de editat cu date noi (se salvează ca cont separat).
+async function duplicateRow(row, i) {
+  const d = await send({ type: 'getItem', id: i.id });
+  if (!d) return say('Nu am găsit contul.', true);
+  await editRow(row, null, {
+    title: `${d.title} (copie)`,
+    username: d.username,
+    password: d.password,
+    url: d.url,
+    totp: '',
+    recoveryCodes: '',
+    notes: '',
+    history: [],
+  });
+}
+
+/// Cont nou, gol: pentru site-uri / aplicații unde extensia nu se activează.
+function newAccountForm() {
+  const row = document.createElement('div');
+  const list = document.getElementById('list');
+  list.prepend(row);
+  return editRow(row, null, {
+    title: '',
+    username: '',
+    password: '',
+    url: '',
+    totp: '',
+    recoveryCodes: '',
+    notes: '',
+    history: [],
+  });
+}
+document.getElementById('newAcc')?.addEventListener('click', newAccountForm);
 
 /// Trimite utilizatorul și parola pe WhatsApp, email sau SMS.
 async function shareRow(row, i) {

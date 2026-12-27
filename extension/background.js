@@ -1081,6 +1081,28 @@ async function captured(msg, tabUrl, tabId) {
     if (prev && prev.sig === sig && Date.now() - prev.at < 15000) {
       return prev.reply;
     }
+    // un cod 2FA (6–10 cifre) valid acum la vreun cont din Notițe nu e o
+    // parolă: nu-l salvăm și nu întrebăm nimic
+    if (/^\d{6,10}$/.test(msg.password || '')) {
+      try {
+        const all = (await items()) || [];
+        const now = Date.now() + (await clockSkew());
+        for (const i of all) {
+          if (!i.totp) continue;
+          for (const d of [0, -30000, 30000]) {
+            const r = await rawTotpCode(i.totp, now + d);
+            if (r?.code === msg.password) {
+              const { pending = [] } = await getS('pending');
+              await S.set({ pending: pending.filter((x) => x.password !== msg.password) });
+              await updateBadge();
+              return { result: 'same' };
+            }
+          }
+        }
+      } catch {
+        /* seif blocat: rămâne verificarea din pagină */
+      }
+    }
     const st = await status();
     let reply;
     // Cont existent cu altă parolă: poate fi o parolă greșită tastată la
@@ -1242,6 +1264,38 @@ async function handle(msg, sender) {
       if (!fromExtension(sender)) return null;
       await scheduleClipboardClear();
       return { ok: true };
+    }
+    case 'createItem': {
+      // cont nou făcut de mână din fereastra extensiei
+      if (!fromExtension(sender)) return null;
+      const key = await dataKey();
+      if (!key) return { error: 'Seiful e blocat.' };
+      const title = String(msg.title ?? '').trim();
+      const username = String(msg.username ?? '').trim();
+      const password = String(msg.password ?? '');
+      const url = String(msg.url ?? '').trim();
+      if (!title && !url) return { error: 'Scrie măcar numele sau site-ul.' };
+      const now = Date.now();
+      const m = {
+        id: uuid(),
+        type: 'login',
+        title: title || siteTitle(url),
+        url,
+        username,
+        password,
+        totp: String(msg.totp ?? '').trim(),
+        notes: String(msg.notes ?? '').trim(),
+        recoveryCodes: String(msg.recoveryCodes ?? '').trim(),
+        custom: [],
+        passwordHistory: [],
+        favorite: false,
+        createdAt: now,
+        updatedAt: now,
+        passwordChangedAt: now,
+      };
+      await writeItem(key, await authSession(), m);
+      await touch();
+      return { ok: true, id: m.id };
     }
     case 'updateItem': {
       if (!fromExtension(sender)) return null;

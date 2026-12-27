@@ -1182,7 +1182,17 @@ const HEALTH_TIP = {
 
   function capture(scope) {
     if (cardOnly) return; // cadrul procesatorului de plăți: doar carduri
-    const pws = passwordFields(scope ?? document).filter((p) => p.value);
+    // un câmp de cod 2FA (chiar de tip parolă) nu e o parolă de salvat
+    const looksLikeCode = (p) => {
+      if (!/^\d{6,10}$/.test(p.value)) return false;
+      const h = `${p.name} ${p.id} ${p.placeholder} ${p.getAttribute('aria-label') || ''}`.toLowerCase();
+      return (
+        p.autocomplete === 'one-time-code' ||
+        /otp|2fa|mfa|totp|one.?time|verif|authenticat|security.?code|passcode|cod(ul)?\b|code|token|pin/.test(h)
+      );
+    };
+    const pws = passwordFields(scope ?? document).filter((p) => p.value && !looksLikeCode(p));
+    if (!pws.length && passwordFields(scope ?? document).some((p) => p.value && looksLikeCode(p))) return;
     if (!pws.length) {
       // pas intermediar: doar utilizatorul (ex. Google)
       const u = deepAll(scope ?? document, USER_SEL).find(
