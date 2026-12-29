@@ -650,7 +650,26 @@ async function editRow(row, i, draft = null) {
     return inp;
   };
   field('Nume', 'title', d.title);
-  field('Utilizator / email', 'username', d.username);
+  const userInp = field('Utilizator / email', 'username', d.username);
+  // emailurile folosite des (cele mai dese primele), oferite după primele
+  // caractere tastate
+  {
+    const counts = new Map();
+    for (const x of all) {
+      const u = (x.username || '').trim();
+      if (u) counts.set(u, (counts.get(u) || 0) + 1);
+    }
+    const dl = document.createElement('datalist');
+    dl.id = `emails-${Date.now()}`;
+    for (const [u] of [...counts].sort((a, b) => b[1] - a[1]).slice(0, 40)) {
+      const o = document.createElement('option');
+      o.value = u;
+      dl.append(o);
+    }
+    userInp.setAttribute('list', dl.id);
+    userInp.type = 'text';
+    form.append(dl);
+  }
   const pw = field('Parolă', 'password', d.password);
   // parolele de dinainte (și cea generată, încă neconfirmată)
   if (d.history?.length) form.append(oldPasswords(d.history));

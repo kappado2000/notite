@@ -772,15 +772,27 @@ List<String> usernameSuggestions(
   final q = typed.trim().toLowerCase();
   final counts = <String, int>{};
   for (final i in items) {
-    if (i.type != SecretType.login || i.username.trim().isEmpty) continue;
+    // conturi, abonamente și conturi bancare; din alte tipuri doar adresele
+    // de email
     final u = i.username.trim();
+    if (u.isEmpty) continue;
+    final accountLike =
+        i.type == SecretType.login ||
+        i.type == SecretType.subscription ||
+        i.type == SecretType.bank;
+    if (!accountLike && !u.contains('@')) continue;
     counts[u] = (counts[u] ?? 0) + 1;
   }
   final used = counts.keys.toList()
     ..sort((a, b) => counts[b]!.compareTo(counts[a]!));
+  // întâi cele care ÎNCEP cu ce ai scris, apoi cele care îl CONȚIN
+  // (ex. „yahoo” găsește kappado2000@yahoo.com), cele dese primele
   final out = <String>[
     for (final u in used)
       if (u.toLowerCase().startsWith(q) && u.toLowerCase() != q) u,
+    if (q.length >= 2)
+      for (final u in used)
+        if (!u.toLowerCase().startsWith(q) && u.toLowerCase().contains(q)) u,
   ];
   final at = q.indexOf('@');
   if (at > 0) {
