@@ -89,7 +89,17 @@
   // ecranului, transparent) — acela nu contează.
   const visible = (el) => {
     if (!el || el.disabled || el.readOnly) return false;
-    if (el.closest('[aria-hidden="true"]') || el.tabIndex < 0) return false;
+    // tabindex negativ = câmp ascuns de pagină; excepție: câmpurile create de
+    // Flutter (flt-text-editing, tot cu tabindex -1) și orice câmp selectat
+    // chiar acum de utilizator
+    if (el.closest('[aria-hidden="true"]')) return false;
+    if (
+      el.tabIndex < 0 &&
+      !el.classList.contains('flt-text-editing') &&
+      deepActive() !== el
+    ) {
+      return false;
+    }
     const r = el.getBoundingClientRect();
     const st = getComputedStyle(el);
     if (r.width <= 4 || r.height <= 4) return false;
