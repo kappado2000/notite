@@ -3,6 +3,48 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
 
+/// Iconița aleasă de user pentru un cont: pătrat din mijlocul imaginii,
+/// 128 × 128, PNG (păstrează transparența), cât să încapă în intrarea criptată.
+class AccountIcon {
+  static const maxChars = 60000;
+  static const _prefix = 'data:image/png;base64,';
+
+  static Future<String?> fromBytes(Uint8List bytes) => compute(_process, bytes);
+
+  static String? _process(Uint8List bytes) {
+    final src = img.decodeImage(bytes);
+    if (src == null || src.width < 16 || src.height < 16) return null;
+    final side = src.width < src.height ? src.width : src.height;
+    final square = img.copyCrop(
+      src,
+      x: (src.width - side) ~/ 2,
+      y: (src.height - side) ~/ 2,
+      width: side,
+      height: side,
+    );
+    for (final size in [128, 96, 64]) {
+      final small = img.copyResize(
+        square,
+        width: size,
+        height: size,
+        interpolation: img.Interpolation.average,
+      );
+      final text = '$_prefix${base64Encode(img.encodePng(small))}';
+      if (text.length <= maxChars) return text;
+    }
+    return null;
+  }
+
+  static Uint8List? decode(String data) {
+    if (!data.startsWith(_prefix) || data.length > maxChars) return null;
+    try {
+      return base64Decode(data.substring(_prefix.length));
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
 /// Imaginea unui card (poză sau captură din Google Pay), tăiată la forma unui
 /// card (85,6 × 54 mm) și micșorată, ca să încapă în intrarea criptată.
 /// Rezultatul e un text `data:image/jpeg;base64,…` (câteva zeci de KB).

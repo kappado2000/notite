@@ -37,6 +37,7 @@ class _SecretEditScreenState extends State<SecretEditScreen> {
   late final SecretItem _i = widget.item;
   bool _showSites = false;
   late String _cardArt = _i.cardArt;
+  late String _customIcon = _i.customIcon;
   late final NotesStore _store = context.read<NotesStore>();
   late final Map<String, TextEditingController> _c = {
     for (final e in {
@@ -164,6 +165,7 @@ class _SecretEditScreenState extends State<SecretEditScreen> {
       ..cardCvv = _v('cardCvv')
       ..cardPin = _v('cardPin')
       ..cardArt = _cardArt
+      ..customIcon = _customIcon
       ..holder = _v('holder')
       ..bankName = _v('bankName')
       ..iban = _v('iban').isEmpty ? '' : formatIban(_v('iban'))
@@ -807,6 +809,66 @@ class _SecretEditScreenState extends State<SecretEditScreen> {
     }
   }
 
+  /// Iconița contului, aleasă de tine (pentru site-uri locale sau fără
+  /// iconiță proprie).
+  Widget _iconField() {
+    final bytes = _customIcon.isEmpty ? null : AccountIcon.decode(_customIcon);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        children: [
+          ClipOval(
+            child: bytes == null
+                ? Container(
+                    width: 48,
+                    height: 48,
+                    color: Theme.of(context).colorScheme.surfaceContainerHigh,
+                    child: const Icon(Icons.image_outlined),
+                  )
+                : Image.memory(bytes, width: 48, height: 48, fit: BoxFit.cover),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.image_outlined),
+                  label: Text(
+                    bytes == null ? 'Alege iconița' : 'Schimbă iconița',
+                  ),
+                  onPressed: _pickIcon,
+                ),
+                if (bytes != null)
+                  TextButton(
+                    onPressed: () => setState(() => _customIcon = ''),
+                    child: const Text('Elimină'),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _pickIcon() async {
+    try {
+      final files = await FilePicker.pickFiles(type: FileType.image);
+      if (files.isEmpty) return;
+      final icon = await AccountIcon.fromBytes(await files.first.readAsBytes());
+      if (!mounted) return;
+      if (icon == null) {
+        _toast('Fișierul ales nu e o imagine.');
+        return;
+      }
+      setState(() => _customIcon = icon);
+    } catch (e) {
+      if (mounted) _toast('Nu am putut încărca imaginea: $e');
+    }
+  }
+
   List<Widget> _typeFields() => switch (_type) {
     SecretType.login => [
       _usernameField('Utilizator / email'),
@@ -835,6 +897,7 @@ class _SecretEditScreenState extends State<SecretEditScreen> {
             label: const Text('Folosit și pe alt site'),
           ),
         ),
+      _iconField(),
       _totpField(),
       _text(
         'recoveryCodes',

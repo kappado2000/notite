@@ -60,7 +60,7 @@ String? ownAppIcon(SecretItem i) {
   final t = i.title.toLowerCase().split('').map((c) => strip[c] ?? c).join();
   final u = [i.url, ...i.sites].join(' ').toLowerCase();
   String? pick(String name) => 'assets/own_apps/$name.png';
-  if (t.contains('calorii fit') || u.contains('calorii-')) {
+  if (t.contains('calorii') || u.contains('calorii-') || u.contains(':47615')) {
     return pick('calorii');
   }
   if (t.contains('evidenta vehicule') || u.contains('evidenta-vehicule')) {
@@ -111,6 +111,29 @@ class SecretAvatar extends StatelessWidget {
     }
     if (item.type != SecretType.login && item.type != SecretType.subscription) {
       return letter;
+    }
+    // iconița aleasă de tine pentru acest cont: are prioritate
+    final custom = item.customIcon.isEmpty
+        ? null
+        : AccountIcon.decode(item.customIcon);
+    if (custom != null) {
+      return Container(
+        width: radius * 2,
+        height: radius * 2,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          shape: BoxShape.circle,
+          border: Border.all(color: Colors.black12),
+        ),
+        child: ClipOval(
+          child: Image.memory(
+            custom,
+            fit: BoxFit.cover,
+            gaplessPlayback: true,
+            errorBuilder: (_, _, _) => letter,
+          ),
+        ),
+      );
     }
     // aplicațiile tale (Calorii Fit, Deltă…): iconița lor, din aplicație
     final own = ownAppIcon(item);
