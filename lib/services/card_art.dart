@@ -35,10 +35,19 @@ class AccountIcon {
     return null;
   }
 
+  // Aceeași iconiță = aceiași octeți (același obiect): altfel Flutter o
+  // consideră o imagine nouă la fiecare redesenare a listei și o reîncarcă
+  // (iconița „joacă”).
+  static final Map<String, Uint8List> _cache = {};
+
   static Uint8List? decode(String data) {
     if (!data.startsWith(_prefix) || data.length > maxChars) return null;
+    final hit = _cache[data];
+    if (hit != null) return hit;
     try {
-      return base64Decode(data.substring(_prefix.length));
+      final bytes = base64Decode(data.substring(_prefix.length));
+      if (_cache.length >= 200) _cache.remove(_cache.keys.first);
+      return _cache[data] = bytes;
     } catch (_) {
       return null;
     }

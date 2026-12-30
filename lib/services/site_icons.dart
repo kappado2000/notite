@@ -54,8 +54,49 @@ class SiteIcons {
   static List<String> sources(String domain) => [
     'https://$domain/apple-touch-icon.png',
     'https://$domain/favicon.ico',
+    // aplicațiile Flutter (și multe altele) au iconița aici; adresele de mai
+    // sus întorc la ele pagina principală (HTML), care e respinsă
+    'https://$domain/favicon.png',
+    'https://$domain/icons/Icon-192.png',
     'https://www.google.com/s2/favicons?domain=$domain&sz=128',
   ];
+
+  /// Domenii fără iconiță găsită în această rulare a aplicației. Nu le
+  /// păstrăm pe disc: un site care își adaugă iconița mai târziu (sau o
+  /// adresă care nu răspundea) se reîncearcă la următoarea pornire.
+  static final Set<String> _missing = {};
+
+  /// Iconițele declarate de pagină (`<link rel="icon" …>`), ca în extensie.
+  static Future<List<String>> _fromPage(String domain) async {
+    try {
+      final r = await http
+          .get(Uri.parse('https://$domain/'))
+          .timeout(const Duration(seconds: 8));
+      if (r.statusCode != 200) return const [];
+      final out = <String>[];
+      final base = Uri.parse('https://$domain/');
+      for (final m in RegExp(
+        r'<link[^>]+>',
+        caseSensitive: false,
+      ).allMatches(r.body)) {
+        final tag = m.group(0)!;
+        if (!RegExp(
+          r'''rel=["'][^"']*icon[^"']*["']''',
+          caseSensitive: false,
+        ).hasMatch(tag)) {
+          continue;
+        }
+        final href = RegExp(
+          r'''href=["']([^"']+)["']''',
+          caseSensitive: false,
+        ).firstMatch(tag)?.group(1);
+        if (href != null) out.add(base.resolve(href).toString());
+      }
+      return out;
+    } catch (_) {
+      return const [];
+    }
+  }
 
   static final Map<String, Future<Uint8List?>> _inFlight = {};
   static int _running = 0;
@@ -65,9 +106,10 @@ class SiteIcons {
   /// acum (o singură dată). Null = nu există.
   static Future<Uint8List?> load(NotesStore store, String domain) {
     final cached = store.siteIcon(domain);
-    if (cached != null) {
-      return SynchronousFuture(cached.isEmpty ? null : cached);
-    }
+    if (cached != null && cached.isNotEmpty) return SynchronousFuture(cached);
+    // „fără iconiță” vechi, păstrat pe disc de versiunile dinainte: se
+    // reîncearcă o dată pe rulare
+    if (_missing.contains(domain)) return SynchronousFuture(null);
     return _inFlight[domain] ??= _fetch(
       store,
       domain,
@@ -83,14 +125,23 @@ class SiteIcons {
     }
     _running++;
     try {
-      for (final url in sources(domain)) {
+      final fixed = sources(domain);
+      // întâi adresele obișnuite, apoi ce declară pagina, la urmă Google
+      final urls = [
+        ...fixed.take(fixed.length - 1),
+        ...await _fromPage(domain),
+        fixed.last,
+      ];
+      final tried = <String>{};
+      for (final url in urls) {
+        if (!tried.add(url)) continue;
         final bytes = await _get(url);
         if (bytes != null) {
           await store.putSiteIcon(domain, bytes);
           return bytes;
         }
       }
-      await store.putSiteIcon(domain, Uint8List(0));
+      _missing.add(domain);
       return null;
     } finally {
       _running--;

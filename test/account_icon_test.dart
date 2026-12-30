@@ -16,6 +16,7 @@ void main() {
       expect(text!.startsWith('data:image/png;base64,'), isTrue);
       expect(text.length <= AccountIcon.maxChars, isTrue);
       final bytes = AccountIcon.decode(text)!;
+      expect(identical(bytes, AccountIcon.decode(text)), isTrue);
       final back = img.decodePng(bytes)!;
       expect(back.width, back.height);
 
